@@ -1,4 +1,6 @@
-#pragma once
+#ifndef USER_HPP_SRC
+#define USER_HPP_SRC
+
 #include <string>
 
 /**
@@ -46,3 +48,5 @@ public:
   bool canManageUsers() const override;
   std::string getRole() const override;
 };
+
+#endif
