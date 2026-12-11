@@ -30,11 +30,9 @@ class List {
     struct ListNode : Direction {
         T value;  // NOLINT
 
-        explicit ListNode(T&& val) : value(std::move(val)) {
-        }
+        explicit ListNode(T&& val) = default;
 
-        explicit ListNode(const T& val) : value(val) {
-        }
+        explicit ListNode(const T& val) = default;
     };
 
     Direction* InsertAfter(Direction* ptr, T&& value) {
