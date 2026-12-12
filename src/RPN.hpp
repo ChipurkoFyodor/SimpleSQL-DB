@@ -1,4 +1,6 @@
-#pragma once
+#ifndef RPN_HPP_SRC
+#define RPN_HPP_SRC
+
 #include "Table.hpp"
 #include <string>
 #include <vector>
@@ -31,20 +33,22 @@ public:
     /**
      * @brief Разбивает строку условия WHERE на токены.
      */
-    static std::vector<RPNToken> Tokenize(const std::string& expr);
+    [[nodiscard]] static std::vector<RPNToken> Tokenize(const std::string& expr);
 
     /**
      * @brief Переводит инфиксную запись токенов в Обратную Польскую Запись (алгоритм сортировочной станции).
      */
-    static std::vector<RPNToken> ToRPN(const std::vector<RPNToken>& tokens);
+    [[nodiscard]] static std::vector<RPNToken> ToRPN(const std::vector<RPNToken>& tokens);
 
     /**
      * @brief Вычисляет значение ОПЗ-выражения для конкретной строки таблицы.
      */
-    static bool Evaluate(const std::vector<RPNToken>& rpn, const Row& row, const Table& table);
+    [[nodiscard]] static bool Evaluate(const std::vector<RPNToken>& rpn, const Row& row, const Table& table);
 
     /**
      * @brief Удобный метод полного цикла: парсинг и вычисление выражения WHERE.
      */
-    static bool EvaluateExpression(const std::string& expr, const Row& row, const Table& table);
+    [[nodiscard]] static bool EvaluateExpression(const std::string& expr, const Row& row, const Table& table);
 };
+
+#endif

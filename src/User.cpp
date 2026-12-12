@@ -1,30 +1,30 @@
 #include "User.hpp"
 
-User::User(const std::string &username, const std::string &password)
+User::User(const std::string& username, const std::string& password)
     : username_(username), password_(password) {}
 
-const std::string &User::getUsername() const { return username_; }
+const std::string& User::GetUsername() const noexcept { return username_; }
 
-bool User::checkPassword(const std::string &password) const {
-  return password_ == password;
+bool User::CheckPassword(const std::string& password) const noexcept {
+    return password_ == password;
 }
 
-ReadOnlyUser::ReadOnlyUser(const std::string &username,
-                           const std::string &password)
+ReadOnlyUser::ReadOnlyUser(const std::string& username,
+                           const std::string& password)
     : User(username, password) {}
 
-bool ReadOnlyUser::canRead() const { return true; }
+bool ReadOnlyUser::CanRead() const noexcept { return true; }
 
-bool ReadOnlyUser::canWrite() const { return false; }
+bool ReadOnlyUser::CanWrite() const noexcept { return false; }
 
-bool ReadOnlyUser::canManageUsers() const { return false; }
+bool ReadOnlyUser::CanManageUsers() const noexcept { return false; }
 
-std::string ReadOnlyUser::getRole() const { return "READ_ONLY"; }
+std::string ReadOnlyUser::GetRole() const { return "READ_ONLY"; }
 
-AdminUser::AdminUser(const std::string &username, const std::string &password)
+AdminUser::AdminUser(const std::string& username, const std::string& password)
     : User(username, password) {}
 
-bool AdminUser::canRead() const { return true; }
-bool AdminUser::canWrite() const { return true; }
-bool AdminUser::canManageUsers() const { return true; }
-std::string AdminUser::getRole() const { return "ADMIN"; }
+bool AdminUser::CanRead() const noexcept { return true; }
+bool AdminUser::CanWrite() const noexcept { return true; }
+bool AdminUser::CanManageUsers() const noexcept { return true; }
+std::string AdminUser::GetRole() const { return "ADMIN"; }

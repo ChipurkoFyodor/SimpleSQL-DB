@@ -1,12 +1,12 @@
 #ifndef DATABASE_ENGINE_HPP_SRC
 #define DATABASE_ENGINE_HPP_SRC
 
+#include "MyList.hpp"
 #include "Table.hpp"
 #include "User.hpp"
-#include "MyList.hpp"
 #include <map>
-#include <string>
 #include <memory>
+#include <string>
 #include <vector>
 
 /**
@@ -16,10 +16,10 @@ struct TransactionRecord {
     std::string timestamp;
     std::string username;
     std::string query;
-    bool isMutating;
-    std::map<std::string, Table> snapshotBefore;
+    bool is_mutating;
+    std::map<std::string, Table> snapshot_before;
 
-    bool operator==(const TransactionRecord& other) const {
+    [[nodiscard]] bool operator==(const TransactionRecord& other) const noexcept {
         return timestamp == other.timestamp && query == other.query && username == other.username;
     }
 };
@@ -31,7 +31,7 @@ class DatabaseEngine {
 private:
     std::map<std::string, Table> tables_;
     std::map<std::string, std::shared_ptr<User>> users_;
-    std::shared_ptr<User> currentUser_;
+    std::shared_ptr<User> current_user_;
     MyList<TransactionRecord> history_;
 
     DatabaseEngine();
@@ -43,41 +43,41 @@ public:
     /**
      * @brief Возвращает единственный экземпляр DatabaseEngine.
      */
-    static DatabaseEngine& getInstance();
+    [[nodiscard]] static DatabaseEngine& GetInstance();
 
     /**
      * @brief Сбрасывает состояние БД к начальному (удобно для модульных тестов).
      */
-    void reset();
+    void Reset();
 
     // --- Управление пользователями и правами ---
-    bool login(const std::string& username, const std::string& password);
-    void addUser(const std::string& username, const std::string& password, bool isAdmin);
-    void changeUserRole(const std::string& username, bool makeAdmin);
-    std::shared_ptr<User> getCurrentUser() const;
-    std::vector<std::shared_ptr<User>> getAllUsers() const;
+    [[nodiscard]] bool Login(const std::string& username, const std::string& password);
+    void AddUser(const std::string& username, const std::string& password, bool is_admin);
+    void ChangeUserRole(const std::string& username, bool make_admin);
+    [[nodiscard]] std::shared_ptr<User> GetCurrentUser() const noexcept;
+    [[nodiscard]] std::vector<std::shared_ptr<User>> GetAllUsers() const;
 
     // --- Выполнение SQL и скриптов ---
-    std::string executeSQL(const std::string& sql);
-    std::string executeScript(const std::string& filepath);
+    std::string ExecuteSQL(const std::string& sql);
+    std::string ExecuteScript(const std::string& filepath);
 
     // --- Управление таблицами ---
-    void createTable(const std::string& name, const std::vector<Column>& columns);
-    void dropTable(const std::string& name);
-    Table& getTable(const std::string& name);
-    const Table& getTable(const std::string& name) const;
-    std::vector<std::string> listTables() const;
+    void CreateTable(const std::string& name, const std::vector<Column>& columns);
+    void DropTable(const std::string& name);
+    [[nodiscard]] Table& GetTable(const std::string& name);
+    [[nodiscard]] const Table& GetTable(const std::string& name) const;
+    [[nodiscard]] std::vector<std::string> ListTables() const;
 
     // --- Импорт / Экспорт и Бинарная сериализация ---
-    void saveBinaryDump(const std::string& filepath) const;
-    void loadBinaryDump(const std::string& filepath);
-    void exportTableCSV(const std::string& tableName, const std::string& filepath) const;
-    void importTableCSV(const std::string& tableName, const std::string& filepath);
+    void SaveBinaryDump(const std::string& filepath) const;
+    void LoadBinaryDump(const std::string& filepath);
+    void ExportTableCSV(const std::string& table_name, const std::string& filepath) const;
+    void ImportTableCSV(const std::string& table_name, const std::string& filepath);
 
     // --- Журнал операций и Undo (через MyList) ---
-    const MyList<TransactionRecord>& getHistory() const;
-    void clearHistory();
-    bool undoLastOperation();
+    [[nodiscard]] const MyList<TransactionRecord>& GetHistory() const noexcept;
+    void ClearHistory();
+    bool UndoLastOperation();
 };
 
 #endif

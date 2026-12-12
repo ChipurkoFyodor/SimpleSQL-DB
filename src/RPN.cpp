@@ -6,7 +6,7 @@
 #include <stack>
 #include <stdexcept>
 
-static int getPrecedence(const std::string& op) {
+static int GetPrecedence(const std::string& op) noexcept {
     if (op == "OR") {
         return 1;
     }
@@ -96,48 +96,48 @@ std::vector<RPNToken> RPNEvaluator::Tokenize(const std::string& expr) {
 
 std::vector<RPNToken> RPNEvaluator::ToRPN(const std::vector<RPNToken>& tokens) {
     std::vector<RPNToken> output;
-    std::stack<RPNToken> opStack;
+    std::stack<RPNToken> op_stack;
 
     for (const auto& token : tokens) {
         if (token.type == RPNTokenType::NUMBER || token.type == RPNTokenType::STRING ||
             token.type == RPNTokenType::IDENTIFIER) {
             output.push_back(token);
         } else if (token.type == RPNTokenType::OPERATOR) {
-            while (!opStack.empty() && opStack.top().type == RPNTokenType::OPERATOR &&
-                   getPrecedence(opStack.top().text) >= getPrecedence(token.text)) {
-                output.push_back(opStack.top());
-                opStack.pop();
+            while (!op_stack.empty() && op_stack.top().type == RPNTokenType::OPERATOR &&
+                   GetPrecedence(op_stack.top().text) >= GetPrecedence(token.text)) {
+                output.push_back(op_stack.top());
+                op_stack.pop();
             }
-            opStack.push(token);
+            op_stack.push(token);
         } else if (token.type == RPNTokenType::LPAREN) {
-            opStack.push(token);
+            op_stack.push(token);
         } else if (token.type == RPNTokenType::RPAREN) {
-            while (!opStack.empty() && opStack.top().type != RPNTokenType::LPAREN) {
-                output.push_back(opStack.top());
-                opStack.pop();
+            while (!op_stack.empty() && op_stack.top().type != RPNTokenType::LPAREN) {
+                output.push_back(op_stack.top());
+                op_stack.pop();
             }
-            if (opStack.empty()) {
+            if (op_stack.empty()) {
                 throw std::runtime_error("Mismatched parentheses in WHERE expression");
             }
-            opStack.pop();
+            op_stack.pop();
         }
     }
 
-    while (!opStack.empty()) {
-        if (opStack.top().type == RPNTokenType::LPAREN) {
+    while (!op_stack.empty()) {
+        if (op_stack.top().type == RPNTokenType::LPAREN) {
             throw std::runtime_error("Mismatched parentheses in WHERE expression");
         }
-        output.push_back(opStack.top());
-        opStack.pop();
+        output.push_back(op_stack.top());
+        op_stack.pop();
     }
     return output;
 }
 
 namespace {
 struct EvalValue {
-    bool isNumeric;
-    double numVal;
-    std::string strVal;
+    bool is_numeric;
+    double num_val;
+    std::string str_val;
 };
 }  // namespace
 
@@ -153,15 +153,15 @@ bool RPNEvaluator::Evaluate(const std::vector<RPNToken>& rpn, const Row& row, co
         } else if (token.type == RPNTokenType::STRING) {
             st.push({false, 0.0, token.text});
         } else if (token.type == RPNTokenType::IDENTIFIER) {
-            int colIdx = table.getColumnIndex(token.text);
-            if (colIdx < 0) {
+            int col_idx = table.GetColumnIndex(token.text);
+            if (col_idx < 0) {
                 throw std::runtime_error("Unknown column in WHERE: " + token.text);
             }
-            const auto& f = row.fields[colIdx];
-            if (f->getType() == FieldType::INTEGER) {
-                st.push({true, f->toDouble(), f->toString()});
+            const auto& f = row.fields[col_idx];
+            if (f->GetType() == FieldType::INTEGER) {
+                st.push({true, f->ToDouble(), f->ToString()});
             } else {
-                st.push({false, 0.0, f->toString()});
+                st.push({false, 0.0, f->ToString()});
             }
         } else if (token.type == RPNTokenType::OPERATOR) {
             const std::string& op = token.text;
@@ -171,7 +171,7 @@ bool RPNEvaluator::Evaluate(const std::vector<RPNToken>& rpn, const Row& row, co
                 }
                 EvalValue a = st.top();
                 st.pop();
-                st.push({true, (a.numVal == 0.0) ? 1.0 : 0.0, ""});
+                st.push({true, (a.num_val == 0.0) ? 1.0 : 0.0, ""});
                 continue;
             }
 
@@ -184,49 +184,49 @@ bool RPNEvaluator::Evaluate(const std::vector<RPNToken>& rpn, const Row& row, co
             st.pop();
 
             if (op == "+") {
-                st.push({true, left.numVal + right.numVal, ""});
+                st.push({true, left.num_val + right.num_val, ""});
             } else if (op == "-") {
-                st.push({true, left.numVal - right.numVal, ""});
+                st.push({true, left.num_val - right.num_val, ""});
             } else if (op == "*") {
-                st.push({true, left.numVal * right.numVal, ""});
+                st.push({true, left.num_val * right.num_val, ""});
             } else if (op == "/") {
-                if (std::abs(right.numVal) < 1e-9) {
+                if (std::abs(right.num_val) < 1e-9) {
                     throw std::runtime_error("Division by zero in WHERE");
                 }
-                st.push({true, left.numVal / right.numVal, ""});
+                st.push({true, left.num_val / right.num_val, ""});
             } else if (op == "AND") {
-                st.push({true, (left.numVal != 0.0 && right.numVal != 0.0) ? 1.0 : 0.0, ""});
+                st.push({true, (left.num_val != 0.0 && right.num_val != 0.0) ? 1.0 : 0.0, ""});
             } else if (op == "OR") {
-                st.push({true, (left.numVal != 0.0 || right.numVal != 0.0) ? 1.0 : 0.0, ""});
+                st.push({true, (left.num_val != 0.0 || right.num_val != 0.0) ? 1.0 : 0.0, ""});
             } else {
                 bool res = false;
-                if (left.isNumeric && right.isNumeric) {
+                if (left.is_numeric && right.is_numeric) {
                     if (op == "=" || op == "==") {
-                        res = (std::abs(left.numVal - right.numVal) < 1e-9);
+                        res = (std::abs(left.num_val - right.num_val) < 1e-9);
                     } else if (op == "!=" || op == "<>") {
-                        res = (std::abs(left.numVal - right.numVal) >= 1e-9);
+                        res = (std::abs(left.num_val - right.num_val) >= 1e-9);
                     } else if (op == "<") {
-                        res = (left.numVal < right.numVal);
+                        res = (left.num_val < right.num_val);
                     } else if (op == ">") {
-                        res = (left.numVal > right.numVal);
+                        res = (left.num_val > right.num_val);
                     } else if (op == "<=") {
-                        res = (left.numVal <= right.numVal);
+                        res = (left.num_val <= right.num_val);
                     } else if (op == ">=") {
-                        res = (left.numVal >= right.numVal);
+                        res = (left.num_val >= right.num_val);
                     }
                 } else {
                     if (op == "=" || op == "==") {
-                        res = (left.strVal == right.strVal);
+                        res = (left.str_val == right.str_val);
                     } else if (op == "!=" || op == "<>") {
-                        res = (left.strVal != right.strVal);
+                        res = (left.str_val != right.str_val);
                     } else if (op == "<") {
-                        res = (left.strVal < right.strVal);
+                        res = (left.str_val < right.str_val);
                     } else if (op == ">") {
-                        res = (left.strVal > right.strVal);
+                        res = (left.str_val > right.str_val);
                     } else if (op == "<=") {
-                        res = (left.strVal <= right.strVal);
+                        res = (left.str_val <= right.str_val);
                     } else if (op == ">=") {
-                        res = (left.strVal >= right.strVal);
+                        res = (left.str_val >= right.str_val);
                     }
                 }
                 st.push({true, res ? 1.0 : 0.0, ""});
@@ -237,7 +237,7 @@ bool RPNEvaluator::Evaluate(const std::vector<RPNToken>& rpn, const Row& row, co
     if (st.empty()) {
         return false;
     }
-    return st.top().numVal != 0.0;
+    return st.top().num_val != 0.0;
 }
 
 bool RPNEvaluator::EvaluateExpression(const std::string& expr, const Row& row, const Table& table) {

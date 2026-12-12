@@ -8,20 +8,20 @@
  */
 class User {
 protected:
-  std::string username_;
-  std::string password_;
+    std::string username_;
+    std::string password_;
 
 public:
-  User(const std::string &username, const std::string &password);
-  virtual ~User() = default;
+    User(const std::string& username, const std::string& password);
+    virtual ~User() noexcept = default;
 
-  const std::string &getUsername() const;
-  bool checkPassword(const std::string &password) const;
+    [[nodiscard]] const std::string& GetUsername() const noexcept;
+    [[nodiscard]] bool CheckPassword(const std::string& password) const noexcept;
 
-  virtual bool canRead() const = 0;
-  virtual bool canWrite() const = 0;
-  virtual bool canManageUsers() const = 0;
-  virtual std::string getRole() const = 0;
+    [[nodiscard]] virtual bool CanRead() const noexcept = 0;
+    [[nodiscard]] virtual bool CanWrite() const noexcept = 0;
+    [[nodiscard]] virtual bool CanManageUsers() const noexcept = 0;
+    [[nodiscard]] virtual std::string GetRole() const = 0;
 };
 
 /**
@@ -29,11 +29,11 @@ public:
  */
 class ReadOnlyUser : public User {
 public:
-  ReadOnlyUser(const std::string &username, const std::string &password);
-  bool canRead() const override;
-  bool canWrite() const override;
-  bool canManageUsers() const override;
-  std::string getRole() const override;
+    ReadOnlyUser(const std::string& username, const std::string& password);
+    [[nodiscard]] bool CanRead() const noexcept override;
+    [[nodiscard]] bool CanWrite() const noexcept override;
+    [[nodiscard]] bool CanManageUsers() const noexcept override;
+    [[nodiscard]] std::string GetRole() const override;
 };
 
 /**
@@ -42,11 +42,11 @@ public:
  */
 class AdminUser : public User {
 public:
-  AdminUser(const std::string &username, const std::string &password);
-  bool canRead() const override;
-  bool canWrite() const override;
-  bool canManageUsers() const override;
-  std::string getRole() const override;
+    AdminUser(const std::string& username, const std::string& password);
+    [[nodiscard]] bool CanRead() const noexcept override;
+    [[nodiscard]] bool CanWrite() const noexcept override;
+    [[nodiscard]] bool CanManageUsers() const noexcept override;
+    [[nodiscard]] std::string GetRole() const override;
 };
 
 #endif

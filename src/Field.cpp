@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-std::string Field::typeToString(FieldType type) {
+std::string Field::TypeToString(FieldType type) {
     switch (type) {
         case FieldType::INTEGER: return "INT";
         case FieldType::STRING:  return "TEXT";
@@ -12,7 +12,7 @@ std::string Field::typeToString(FieldType type) {
     return "UNKNOWN";
 }
 
-FieldType Field::stringToType(const std::string& str) {
+FieldType Field::StringToType(const std::string& str) {
     std::string up = str;
     std::transform(up.begin(), up.end(), up.begin(), ::toupper);
     if (up == "INT" || up == "INTEGER") return FieldType::INTEGER;
@@ -21,10 +21,10 @@ FieldType Field::stringToType(const std::string& str) {
     throw std::invalid_argument("Unknown field type: " + str);
 }
 
-std::shared_ptr<Field> Field::deserialize(std::istream& in) {
-    uint8_t rawType = 0;
-    in.read(reinterpret_cast<char*>(&rawType), sizeof(rawType));
-    FieldType type = static_cast<FieldType>(rawType);
+std::shared_ptr<Field> Field::Deserialize(std::istream& in) {
+    uint8_t raw_type = 0;
+    in.read(reinterpret_cast<char*>(&raw_type), sizeof(raw_type));
+    FieldType type = static_cast<FieldType>(raw_type);
 
     if (type == FieldType::INTEGER) {
         int val = 0;
@@ -49,66 +49,66 @@ std::shared_ptr<Field> Field::deserialize(std::istream& in) {
 }
 
 // --- IntegerField ---
-IntegerField::IntegerField(int value) : value_(value) {
+IntegerField::IntegerField(int value) noexcept : value_(value) {
 }
 
-FieldType IntegerField::getType() const {
+FieldType IntegerField::GetType() const noexcept {
     return FieldType::INTEGER;
 }
 
-std::string IntegerField::toString() const {
+std::string IntegerField::ToString() const {
     return std::to_string(value_);
 }
 
-int IntegerField::toInt() const {
+int IntegerField::ToInt() const noexcept {
     return value_;
 }
 
-double IntegerField::toDouble() const {
+double IntegerField::ToDouble() const noexcept {
     return static_cast<double>(value_);
 }
 
-std::shared_ptr<Field> IntegerField::clone() const {
+std::shared_ptr<Field> IntegerField::Clone() const {
     return std::make_shared<IntegerField>(value_);
 }
 
-bool IntegerField::equals(const Field& other) const {
-    if (other.getType() == FieldType::INTEGER) {
-        return value_ == other.toInt();
+bool IntegerField::Equals(const Field& other) const {
+    if (other.GetType() == FieldType::INTEGER) {
+        return value_ == other.ToInt();
     }
-    return toString() == other.toString();
+    return ToString() == other.ToString();
 }
 
-bool IntegerField::lessThan(const Field& other) const {
-    if (other.getType() == FieldType::INTEGER) {
-        return value_ < other.toInt();
+bool IntegerField::LessThan(const Field& other) const {
+    if (other.GetType() == FieldType::INTEGER) {
+        return value_ < other.ToInt();
     }
-    return toString() < other.toString();
+    return ToString() < other.ToString();
 }
 
-void IntegerField::serialize(std::ostream& out) const {
+void IntegerField::Serialize(std::ostream& out) const {
     uint8_t t = static_cast<uint8_t>(FieldType::INTEGER);
     out.write(reinterpret_cast<const char*>(&t), sizeof(t));
     out.write(reinterpret_cast<const char*>(&value_), sizeof(value_));
 }
 
 // --- StringField ---
-StringField::StringField(const std::string& value, size_t maxLength)
-    : value_(value), maxLength_(maxLength) {
-    if (maxLength_ > 0 && value_.size() > maxLength_) {
-        value_ = value_.substr(0, maxLength_);
+StringField::StringField(const std::string& value, size_t max_length)
+    : value_(value), max_length_(max_length) {
+    if (max_length_ > 0 && value_.size() > max_length_) {
+        value_ = value_.substr(0, max_length_);
     }
 }
 
-FieldType StringField::getType() const {
+FieldType StringField::GetType() const noexcept {
     return FieldType::STRING;
 }
 
-std::string StringField::toString() const {
+std::string StringField::ToString() const {
     return value_;
 }
 
-int StringField::toInt() const {
+int StringField::ToInt() const noexcept {
     try {
         return std::stoi(value_);
     } catch (...) {
@@ -116,25 +116,27 @@ int StringField::toInt() const {
     }
 }
 
-double StringField::toDouble() const {
-    try {return std::stod(value_);
+double StringField::ToDouble() const noexcept {
+    try {
+        return std::stod(value_);
     } catch (...) {
         return 0.0;
     }
 }
-std::shared_ptr<Field> StringField::clone() const {
-    return std::make_shared<StringField>(value_, maxLength_);
+
+std::shared_ptr<Field> StringField::Clone() const {
+    return std::make_shared<StringField>(value_, max_length_);
 }
 
-bool StringField::equals(const Field& other) const {
-    return value_ == other.toString();
+bool StringField::Equals(const Field& other) const {
+    return value_ == other.ToString();
 }
 
-bool StringField::lessThan(const Field& other) const {
-    return value_ < other.toString();
+bool StringField::LessThan(const Field& other) const {
+    return value_ < other.ToString();
 }
 
-void StringField::serialize(std::ostream& out) const {
+void StringField::Serialize(std::ostream& out) const {
     uint8_t t = static_cast<uint8_t>(FieldType::STRING);
     out.write(reinterpret_cast<const char*>(&t), sizeof(t));
     size_t len = value_.size();
@@ -143,41 +145,42 @@ void StringField::serialize(std::ostream& out) const {
 }
 
 // --- BlobField ---
-BlobField::BlobField(const std::string& rawOrPath): data_(rawOrPath.begin(), rawOrPath.end()) {
+BlobField::BlobField(const std::string& raw_or_path)
+    : data_(raw_or_path.begin(), raw_or_path.end()) {
 }
 
 BlobField::BlobField(const std::vector<uint8_t>& bytes) : data_(bytes) {
 }
 
-FieldType BlobField::getType() const {
+FieldType BlobField::GetType() const noexcept {
     return FieldType::BLOB;
 }
 
-std::string BlobField::toString() const {
+std::string BlobField::ToString() const {
     return std::string(data_.begin(), data_.end());
 }
 
-int BlobField::toInt() const {
+int BlobField::ToInt() const noexcept {
     return static_cast<int>(data_.size());
 }
 
-double BlobField::toDouble() const {
+double BlobField::ToDouble() const noexcept {
     return static_cast<double>(data_.size());
 }
 
-std::shared_ptr<Field> BlobField::clone() const {
+std::shared_ptr<Field> BlobField::Clone() const {
     return std::make_shared<BlobField>(data_);
 }
 
-bool BlobField::equals(const Field& other) const {
-    return toString() == other.toString();
+bool BlobField::Equals(const Field& other) const {
+    return ToString() == other.ToString();
 }
 
-bool BlobField::lessThan(const Field& other) const {
-    return toString() < other.toString();
+bool BlobField::LessThan(const Field& other) const {
+    return ToString() < other.ToString();
 }
 
-void BlobField::serialize(std::ostream& out) const {
+void BlobField::Serialize(std::ostream& out) const {
     uint8_t t = static_cast<uint8_t>(FieldType::BLOB);
     out.write(reinterpret_cast<const char*>(&t), sizeof(t));
     size_t len = data_.size();
@@ -187,6 +190,6 @@ void BlobField::serialize(std::ostream& out) const {
     }
 }
 
-const std::vector<uint8_t>& BlobField::getBytes() const {
+const std::vector<uint8_t>& BlobField::GetBytes() const noexcept {
     return data_;
 }

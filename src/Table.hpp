@@ -2,12 +2,12 @@
 #define TABLE_HPP_SRC
 
 #include "Field.hpp"
-#include <vector>
+#include <iostream>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
-#include <memory>
-#include <iostream>
+#include <vector>
 
 /**
  * @brief Метаданные столбца таблицы.
@@ -16,7 +16,7 @@ struct Column {
     std::string name;
     FieldType type;
     size_t index;
-    bool isUnique;
+    bool is_unique;
 };
 
 /**
@@ -25,13 +25,13 @@ struct Column {
 struct Row {
     std::vector<std::shared_ptr<Field>> fields;
 
-    Row() = default;
+    Row() noexcept = default;
     explicit Row(const std::vector<std::shared_ptr<Field>>& f) : fields(f) {}
 
-    Row clone() const {
+    [[nodiscard]] Row Clone() const {
         Row copy;
         for (const auto& f : fields) {
-            copy.fields.push_back(f->clone());
+            copy.fields.push_back(f->Clone());
         }
         return copy;
     }
@@ -45,47 +45,48 @@ public:
     using iterator = std::vector<Row>::iterator;
     using const_iterator = std::vector<Row>::const_iterator;
 
-    Table() = default;
+    Table() noexcept = default;
     Table(const std::string& name, const std::vector<Column>& columns);
     Table(const Table& other);
+    Table(Table&& other) noexcept = default;
     Table& operator=(const Table& other);
+    Table& operator=(Table&& other) noexcept = default;
 
-    const std::string& getName() const;
-    const std::vector<Column>& getColumns() const;
-    const std::map<std::string, Column>& getColumnsMap() const;
-    int getColumnIndex(const std::string& colName) const;
+    [[nodiscard]] const std::string& GetName() const noexcept;
+    [[nodiscard]] const std::vector<Column>& GetColumns() const noexcept;
+    [[nodiscard]] const std::map<std::string, Column>& GetColumnsMap() const noexcept;
+    [[nodiscard]] int GetColumnIndex(const std::string& col_name) const;
 
-    void insertRow(const std::vector<std::string>& rawValues);
-    void insertTypedRow(const Row& row);
+    void InsertRow(const std::vector<std::string>& raw_values);
+    void InsertTypedRow(const Row& row);
 
-    std::vector<Row>& getRows();
-    const std::vector<Row>& getRows() const;
-    size_t getRowCount() const;
+    [[nodiscard]] std::vector<Row>& GetRows() noexcept;
+    [[nodiscard]] const std::vector<Row>& GetRows() const noexcept;
+    [[nodiscard]] size_t GetRowCount() const noexcept;
 
-    void rebuildUniqueKeys();
+    void RebuildUniqueKeys();
 
-    void exportToCSV(const std::string& filepath) const;
-    void importFromCSV(const std::string& filepath);
+    void ExportToCSV(const std::string& filepath) const;
+    void ImportFromCSV(const std::string& filepath);
 
-    void serialize(std::ostream& out) const;
-    static Table deserialize(std::istream& in);
+    void Serialize(std::ostream& out) const;
+    [[nodiscard]] static Table Deserialize(std::istream& in);
 
-    std::string describeSchema() const;
+    [[nodiscard]] std::string DescribeSchema() const;
 
-    iterator begin() { return rows_.begin(); }
-    iterator end() { return rows_.end(); }
-    const_iterator begin() const { return rows_.begin(); }
-    const_iterator end() const { return rows_.end(); }
-    const_iterator cbegin() const { return rows_.cbegin(); }
-    const_iterator cend() const { return rows_.cend(); }
+    [[nodiscard]] iterator Begin() noexcept { return rows_.begin(); }
+    [[nodiscard]] iterator End() noexcept { return rows_.end(); }
+    [[nodiscard]] const_iterator Begin() const noexcept { return rows_.begin(); }
+    [[nodiscard]] const_iterator End() const noexcept { return rows_.end(); }
+    [[nodiscard]] const_iterator Cbegin() const noexcept { return rows_.cbegin(); }
+    [[nodiscard]] const_iterator Cend() const noexcept { return rows_.cend(); }
 
 private:
     std::string name_;
-    std::vector<Column> columnsOrder_;
-    std::map<std::string, Column> columnsMap_;
+    std::vector<Column> columns_order_;
+    std::map<std::string, Column> columns_map_;
     std::vector<Row> rows_;
-    std::set<std::string> uniqueKeys_;
-
+    std::set<std::string> unique_keys_;
 };
 
 #endif

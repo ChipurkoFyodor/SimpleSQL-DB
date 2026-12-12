@@ -21,83 +21,81 @@ enum class FieldType : uint8_t {
  */
 class Field {
 public:
-    virtual ~Field() = default;
+    virtual ~Field() noexcept = default;
 
-    virtual FieldType getType() const = 0;
-    virtual std::string toString() const = 0;
-    virtual int toInt() const = 0;
-    virtual double toDouble() const = 0;
-    virtual std::shared_ptr<Field> clone() const = 0;
+    [[nodiscard]] virtual FieldType GetType() const noexcept = 0;
+    [[nodiscard]] virtual std::string ToString() const = 0;
+    [[nodiscard]] virtual int ToInt() const noexcept = 0;
+    [[nodiscard]] virtual double ToDouble() const noexcept = 0;
+    [[nodiscard]] virtual std::shared_ptr<Field> Clone() const = 0;
 
-    virtual bool equals(const Field& other) const = 0;
-    virtual bool lessThan(const Field& other) const = 0;
+    [[nodiscard]] virtual bool Equals(const Field& other) const = 0;
+    [[nodiscard]] virtual bool LessThan(const Field& other) const = 0;
 
-    virtual void serialize(std::ostream& out) const = 0;
-    static std::shared_ptr<Field> deserialize(std::istream& in);
+    virtual void Serialize(std::ostream& out) const = 0;
+    [[nodiscard]] static std::shared_ptr<Field> Deserialize(std::istream& in);
 
-    static std::string typeToString(FieldType type);
-    static FieldType stringToType(const std::string& str);
+    [[nodiscard]] static std::string TypeToString(FieldType type);
+    [[nodiscard]] static FieldType StringToType(const std::string& str);
 };
-
 
 /**
  * @brief Поле для хранения целочисленных значений.
  */
 class IntegerField : public Field {
-   public:
-    explicit IntegerField(int value = 0);
-    FieldType getType() const override;
-    std::string toString() const override;
-    int toInt() const override;
-    double toDouble() const override;
-    std::shared_ptr<Field> clone() const override;
-    bool equals(const Field& other) const override;
-    bool lessThan(const Field& other) const override;
-    void serialize(std::ostream& out) const override;
-    
-   private:
+public:
+    explicit IntegerField(int value = 0) noexcept;
+    [[nodiscard]] FieldType GetType() const noexcept override;
+    [[nodiscard]] std::string ToString() const override;
+    [[nodiscard]] int ToInt() const noexcept override;
+    [[nodiscard]] double ToDouble() const noexcept override;
+    [[nodiscard]] std::shared_ptr<Field> Clone() const override;
+    [[nodiscard]] bool Equals(const Field& other) const override;
+    [[nodiscard]] bool LessThan(const Field& other) const override;
+    void Serialize(std::ostream& out) const override;
+
+private:
     int value_;
 };
-
 
 /**
  * @brief Поле для хранения строк фиксированной или произвольной длины.
  */
 class StringField : public Field {
-   public:
-    explicit StringField(const std::string& value = "", size_t maxLength = 0);
-    FieldType getType() const override;
-    std::string toString() const override;
-    int toInt() const override;
-    double toDouble() const override;
-    std::shared_ptr<Field> clone() const override;
-    bool equals(const Field& other) const override;
-    bool lessThan(const Field& other) const override;
-    void serialize(std::ostream& out) const override;
+public:
+    explicit StringField(const std::string& value = "", size_t max_length = 0);
+    [[nodiscard]] FieldType GetType() const noexcept override;
+    [[nodiscard]] std::string ToString() const override;
+    [[nodiscard]] int ToInt() const noexcept override;
+    [[nodiscard]] double ToDouble() const noexcept override;
+    [[nodiscard]] std::shared_ptr<Field> Clone() const override;
+    [[nodiscard]] bool Equals(const Field& other) const override;
+    [[nodiscard]] bool LessThan(const Field& other) const override;
+    void Serialize(std::ostream& out) const override;
 
-   private:
+private:
     std::string value_;
-    size_t maxLength_;
+    size_t max_length_;
 };
 
 /**
  * @brief Поле для хранения бинарных объектов (BLOB) или путей к файлам.
  */
 class BlobField : public Field {
-   public:
-    explicit BlobField(const std::string& rawOrPath = "");
+public:
+    explicit BlobField(const std::string& raw_or_path = "");
     explicit BlobField(const std::vector<uint8_t>& bytes);
-    FieldType getType() const override;
-    std::string toString() const override;
-    int toInt() const override;
-    double toDouble() const override;
-    std::shared_ptr<Field> clone() const override;
-    bool equals(const Field& other) const override;
-    bool lessThan(const Field& other) const override;
-    void serialize(std::ostream& out) const override;
-    const std::vector<uint8_t>& getBytes() const;
+    [[nodiscard]] FieldType GetType() const noexcept override;
+    [[nodiscard]] std::string ToString() const override;
+    [[nodiscard]] int ToInt() const noexcept override;
+    [[nodiscard]] double ToDouble() const noexcept override;
+    [[nodiscard]] std::shared_ptr<Field> Clone() const override;
+    [[nodiscard]] bool Equals(const Field& other) const override;
+    [[nodiscard]] bool LessThan(const Field& other) const override;
+    void Serialize(std::ostream& out) const override;
+    [[nodiscard]] const std::vector<uint8_t>& GetBytes() const noexcept;
 
-   private:
+private:
     std::vector<uint8_t> data_;
 };
 

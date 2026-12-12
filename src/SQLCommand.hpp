@@ -2,11 +2,11 @@
 #define SQLCOMMAND_HPP_SRC
 
 #include "Table.hpp"
-#include <string>
-#include <vector>
 #include <memory>
 #include <set>
+#include <string>
 #include <utility>
+#include <vector>
 
 class DatabaseEngine;
 
@@ -15,19 +15,19 @@ class DatabaseEngine;
  */
 class SQLCommand {
 public:
-    virtual ~SQLCommand() = default;
+    virtual ~SQLCommand() noexcept = default;
 
     /**
      * @brief Выполняет команду над ядром базы данных.
      * @param engine Ссылка на ядро БД.
      * @return Текстовый результат выполнения команды.
      */
-    virtual std::string execute(DatabaseEngine& engine) = 0;
+    virtual std::string Execute(DatabaseEngine& engine) = 0;
 
     /**
      * @brief Показывает, требует ли команда прав на запись (модификацию).
      */
-    virtual bool isMutating() const = 0;
+    [[nodiscard]] virtual bool IsMutating() const noexcept = 0;
 };
 
 /**
@@ -35,7 +35,7 @@ public:
  */
 class DDLCommand : public SQLCommand {
 public:
-    bool isMutating() const override { return true; }
+    [[nodiscard]] bool IsMutating() const noexcept override { return true; }
 };
 
 /**
@@ -48,11 +48,12 @@ class DMLCommand : public SQLCommand {};
  */
 class CreateTableCommand : public DDLCommand {
 private:
-    std::string tableName_;
+    std::string table_name_;
     std::vector<Column> columns_;
+
 public:
-    CreateTableCommand(const std::string& tableName, const std::vector<Column>& columns);
-    std::string execute(DatabaseEngine& engine) override;
+    CreateTableCommand(const std::string& table_name, const std::vector<Column>& columns);
+    std::string Execute(DatabaseEngine& engine) override;
 };
 
 /**
@@ -60,10 +61,11 @@ public:
  */
 class DropTableCommand : public DDLCommand {
 private:
-    std::string tableName_;
+    std::string table_name_;
+
 public:
-    explicit DropTableCommand(const std::string& tableName);
-    std::string execute(DatabaseEngine& engine) override;
+    explicit DropTableCommand(const std::string& table_name);
+    std::string Execute(DatabaseEngine& engine) override;
 };
 
 /**
@@ -71,12 +73,13 @@ public:
  */
 class InsertCommand : public DMLCommand {
 private:
-    std::string tableName_;
+    std::string table_name_;
     std::vector<std::string> values_;
+
 public:
-    InsertCommand(const std::string& tableName, const std::vector<std::string>& values);
-    std::string execute(DatabaseEngine& engine) override;
-    bool isMutating() const override { return true; }
+    InsertCommand(const std::string& table_name, const std::vector<std::string>& values);
+    std::string Execute(DatabaseEngine& engine) override;
+    [[nodiscard]] bool IsMutating() const noexcept override { return true; }
 };
 
 /**
@@ -92,21 +95,22 @@ struct AggregateSpec {
  */
 class SelectCommand : public DMLCommand {
 private:
-    std::string tableName_;
-    std::vector<std::string> selectedColumns_;
+    std::string table_name_;
+    std::vector<std::string> selected_columns_;
     std::vector<AggregateSpec> aggregates_;
-    std::string whereClause_;
-    std::string orderByColumn_;
-    bool orderAscending_;
+    std::string where_clause_;
+    std::string order_by_column_;
+    bool order_ascending_;
+
 public:
-    SelectCommand(const std::string& tableName,
-                  const std::vector<std::string>& selectedColumns,
+    SelectCommand(const std::string& table_name,
+                  const std::vector<std::string>& selected_columns,
                   const std::vector<AggregateSpec>& aggregates,
-                  const std::string& whereClause,
-                  const std::string& orderByColumn,
-                  bool orderAscending = true);
-    std::string execute(DatabaseEngine& engine) override;
-    bool isMutating() const override { return false; }
+                  const std::string& where_clause,
+                  const std::string& order_by_column,
+                  bool order_ascending = true);
+    std::string Execute(DatabaseEngine& engine) override;
+    [[nodiscard]] bool IsMutating() const noexcept override { return false; }
 };
 
 /**
@@ -114,15 +118,16 @@ public:
  */
 class UpdateCommand : public DMLCommand {
 private:
-    std::string tableName_;
+    std::string table_name_;
     std::vector<std::pair<std::string, std::string>> assignments_;
-    std::string whereClause_;
+    std::string where_clause_;
+
 public:
-    UpdateCommand(const std::string& tableName,
+    UpdateCommand(const std::string& table_name,
                   const std::vector<std::pair<std::string, std::string>>& assignments,
-                  const std::string& whereClause);
-    std::string execute(DatabaseEngine& engine) override;
-    bool isMutating() const override { return true; }
+                  const std::string& where_clause);
+    std::string Execute(DatabaseEngine& engine) override;
+    [[nodiscard]] bool IsMutating() const noexcept override { return true; }
 };
 
 /**
@@ -130,12 +135,13 @@ public:
  */
 class DeleteCommand : public DMLCommand {
 private:
-    std::string tableName_;
-    std::string whereClause_;
+    std::string table_name_;
+    std::string where_clause_;
+
 public:
-    DeleteCommand(const std::string& tableName, const std::string& whereClause);
-    std::string execute(DatabaseEngine& engine) override;
-    bool isMutating() const override { return true; }
+    DeleteCommand(const std::string& table_name, const std::string& where_clause);
+    std::string Execute(DatabaseEngine& engine) override;
+    [[nodiscard]] bool IsMutating() const noexcept override { return true; }
 };
 
 /**
@@ -143,10 +149,11 @@ public:
  */
 class SQLParser {
 private:
-    static const std::set<std::string> reservedKeywords_;
+    static const std::set<std::string> reserved_keywords_;
+
 public:
-    static std::unique_ptr<SQLCommand> parse(const std::string& sql);
-    static const std::set<std::string>& getReservedKeywords();
+    [[nodiscard]] static std::unique_ptr<SQLCommand> Parse(const std::string& raw_sql);
+    [[nodiscard]] static const std::set<std::string>& GetReservedKeywords() noexcept;
 };
 
 #endif
