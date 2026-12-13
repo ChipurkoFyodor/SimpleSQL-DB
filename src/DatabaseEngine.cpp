@@ -6,6 +6,7 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace {
 std::string CurrentTimestamp() {
@@ -69,19 +70,15 @@ void DatabaseEngine::AddUser(const std::string& username, const std::string& pas
 
 void DatabaseEngine::ChangeUserRole(const std::string& username, bool make_admin) {
     if (!current_user_ || !current_user_->CanManageUsers()) {
-        spdlog::warn("Unauthorized attempt to change role by '{}'", current_user_ ? current_user_->GetUsername() : "none");
+        spdlog::warn("Unauthorized attempt to change role by '{}'",
+                     current_user_ ? current_user_->GetUsername() : "none");
         throw std::runtime_error("Access denied: ADMIN role required to change user privileges");
     }
     auto it = users_.find(username);
     if (it == users_.end()) {
         throw std::runtime_error("User not found: " + username);
     }
-    // Сохраняем старый объект или пересоздаём с паролем по умолчанию "1234", если меняем роль
-    if (make_admin) {
-        users_[username] = std::make_shared<AdminUser>(username, "1234");
-    } else {
-        users_[username] = std::make_shared<ReadOnlyUser>(username, "1234");
-    }
+    users_[username] = it->second->WithRole(make_admin);
     if (current_user_->GetUsername() == username) {
         current_user_ = users_[username];
     }
@@ -268,12 +265,15 @@ bool DatabaseEngine::UndoLastOperation() {
     if (!current_user_->CanWrite()) {
         throw std::runtime_error("Access denied: READ_ONLY user cannot undo operations");
     }
-    for (int i = static_cast<int>(history_.Size()) - 1; i >= 0; --i) {
-        const auto& rec = history_.Get(static_cast<size_t>(i));
-        if (rec.is_mutating) {
-            tables_ = rec.snapshot_before;
-            spdlog::info("Undid operation: {}", rec.query);
-            history_.RemoveAt(static_cast<size_t>(i));
+    size_t idx = history_.Size();
+    auto it = history_.Cend();
+    while (it != history_.Cbegin()) {
+        --it;
+        --idx;
+        if (it->is_mutating) {
+            tables_ = it->snapshot_before;
+            spdlog::info("Undid operation: {}", it->query);
+            history_.RemoveAt(idx);
             return true;
         }
     }
