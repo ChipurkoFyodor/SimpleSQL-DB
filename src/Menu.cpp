@@ -3,25 +3,92 @@
 #include "Logger.hpp"
 #include <algorithm>
 #include <iostream>
-#include <sstream>
+#include <stdexcept>
+
+namespace {
+std::string ToUpperStr(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), ::toupper);
+    return s;
+}
+}  // namespace
+
+void Menu::PrintHelp() {
+    std::cout << "Использование SimpleSQL-DB:\n"
+              << "  db_app [ОПЦИИ]\n\n"
+              << "Опции:\n"
+              << "  --help, -h                 Показать эту справку и выйти\n"
+              << "  --file=<путь>              Загрузить бинарный дамп БД при старте\n"
+              << "  --execute=\"<SQL>\"          Выполнить одиночный SQL-запрос без входа в меню\n"
+              << "  --script=<путь.sql>        Выполнить пакетный SQL-скрипт из файла\n"
+              << "  --log-level=<УРОВЕНЬ>     Уровень логирования: DEBUG, INFO, WARNING, ERROR\n"
+              << "  --log-console              Дублировать логи в консоль\n"
+              << "  --user=<логин>             Имя пользователя (по умолчанию admin)\n"
+              << "  --password=<пароль>        Пароль пользователя (по умолчанию 1234)\n";
+}
 
 CLIConfig Menu::ParseArgs(int argc, char* argv[]) {
     CLIConfig cfg;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
-        if (arg.rfind("--file=", 0) == 0) cfg.db_file = arg.substr(7);
-        else if (arg.rfind("--execute=", 0) == 0 || arg.rfind("--Execute=", 0) == 0) cfg.execute_query = arg.substr(10);
-        else if (arg.rfind("--script=", 0) == 0) cfg.script_file = arg.substr(9);
-        else if (arg.rfind("--log-level=", 0) == 0) cfg.log_level = arg.substr(12);
-        else if (arg.rfind("--user=", 0) == 0) cfg.username = arg.substr(7);
-        else if (arg.rfind("--password=", 0) == 0) cfg.password = arg.substr(11);
+        if (arg == "--help" || arg == "-h") {
+            cfg.show_help = true;
+        } else if (arg == "--log-console") {
+            cfg.log_console = true;
+        } else if (arg.starts_with("--file=")) {
+            cfg.db_file = arg.substr(7);
+            if (cfg.db_file.empty()) {
+                throw std::invalid_argument("Empty value for --file=");
+            }
+        } else if (arg.starts_with("--execute=")) {
+            cfg.execute_query = arg.substr(10);
+            if (cfg.execute_query.empty()) {
+                throw std::invalid_argument("Empty value for --execute=");
+            }
+        } else if (arg.starts_with("--script=")) {
+            cfg.script_file = arg.substr(9);
+            if (cfg.script_file.empty()) {
+                throw std::invalid_argument("Empty value for --script=");
+            }
+        } else if (arg.starts_with("--log-level=")) {
+            cfg.log_level = arg.substr(12);
+            if (!Logger::IsValidLevel(cfg.log_level)) {
+                throw std::invalid_argument("Invalid --log-level value: " + cfg.log_level);
+            }
+            if (ToUpperStr(cfg.log_level) == "DEBUG") {
+                cfg.log_console = true;
+            }
+        } else if (arg.starts_with("--user=")) {
+            cfg.username = arg.substr(7);
+            if (cfg.username.empty()) {
+                throw std::invalid_argument("Empty value for --user=");
+            }
+        } else if (arg.starts_with("--password=")) {
+            cfg.password = arg.substr(11);
+        } else {
+            throw std::invalid_argument("Unknown CLI argument: " + arg);
+        }
     }
     return cfg;
 }
 
 int Menu::RunApplication(int argc, char* argv[]) {
-    CLIConfig cfg = ParseArgs(argc, argv);
-    Logger::Init(cfg.log_level, cfg.log_level == "DEBUG");
+    CLIConfig cfg;
+    try {
+        cfg = ParseArgs(argc, argv);
+    } catch (const std::exception& e) {
+        std::cerr << "Argument error: " << e.what() << "\n\n";
+        PrintHelp();
+        return 1;
+    }
+
+    if (cfg.show_help) {
+        PrintHelp();
+        return 0;
+    }
+
+    Logger::Reconfigure(cfg.log_level, cfg.log_console);
+    spdlog::info("Starting SimpleSQL-DB (user='{}', log_level='{}', console={})",
+                 cfg.username, ToUpperStr(cfg.log_level), cfg.log_console);
 
     auto& engine = DatabaseEngine::GetInstance();
     if (!engine.Login(cfg.username, cfg.password)) {
@@ -34,14 +101,16 @@ int Menu::RunApplication(int argc, char* argv[]) {
             engine.LoadBinaryDump(cfg.db_file);
             std::cout << "Loaded database file: " << cfg.db_file << "\n";
         } catch (const std::exception& e) {
-            std::cerr << "Warning: could not load file '" << cfg.db_file << "': " << e.what() << "\n";
+            std::cerr << "Error loading file '" << cfg.db_file << "': " << e.what() << "\n";
+            return 1;
         }
     }
 
+    bool batch_mode = false;
     if (!cfg.execute_query.empty()) {
+        batch_mode = true;
         try {
-            std::cout << engine.ExecuteSQL(cfg.execute_query);
-            return 0;
+            std::cout << engine.ExecuteSQL(cfg.execute_query) << "\n";
         } catch (const std::exception& e) {
             std::cerr << "Error: " << e.what() << "\n";
             return 1;
@@ -49,13 +118,17 @@ int Menu::RunApplication(int argc, char* argv[]) {
     }
 
     if (!cfg.script_file.empty()) {
+        batch_mode = true;
         try {
-            std::cout << engine.ExecuteScript(cfg.script_file);
-            return 0;
+            std::cout << engine.ExecuteScript(cfg.script_file) << "\n";
         } catch (const std::exception& e) {
             std::cerr << "Script error: " << e.what() << "\n";
             return 1;
         }
+    }
+
+    if (batch_mode) {
+        return 0;
     }
 
     ShowMainMenu();
@@ -90,7 +163,7 @@ void Menu::ShowMainMenu() {
             std::cout << "Завершение работы SimpleSQL-DB.\n";
             break;
         } else {
-            std::cout << "Неверный выбор. Попробуйте снова.\n";
+            std::cout << "Неверный выбор. Введите число от 1 до 6.\n";
         }
     }
 }
@@ -102,8 +175,7 @@ void Menu::InteractiveSQLConsole() {
     while (true) {
         std::cout << "SQL> ";
         if (!std::getline(std::cin, line)) break;
-        std::string check = line;
-        std::transform(check.begin(), check.end(), check.begin(), ::toupper);
+        std::string check = ToUpperStr(line);
         if (check == "EXIT" || check == "BACK" || check == "QUIT") break;
         if (line.empty()) continue;
 
@@ -151,6 +223,8 @@ void Menu::DatabaseManagementMenu() {
                 auto list = engine.ListTables();
                 std::cout << "Таблицы (" << list.size() << "):\n";
                 for (const auto& t : list) std::cout << "  * " << t << "\n";
+            } else {
+                std::cout << "Неверный выбор. Введите число от 1 до 5.\n";
             }
         } catch (const std::exception& e) {
             std::cout << "[Ошибка]: " << e.what() << "\n";
@@ -182,14 +256,24 @@ void Menu::UserAdminMenu() {
                 std::cout << "Новый логин: "; std::getline(std::cin, u);
                 std::cout << "Пароль: "; std::getline(std::cin, p);
                 std::cout << "Роль (1 - ADMIN, 0 - READ_ONLY): "; std::getline(std::cin, r);
+                if (r != "0" && r != "1") {
+                    std::cout << "[Ошибка]: введите 1 или 0.\n";
+                    continue;
+                }
                 engine.AddUser(u, p, r == "1");
                 std::cout << "Пользователь добавлен.\n";
             } else if (ch == "3") {
                 std::string u, r;
                 std::cout << "Логин пользователя: "; std::getline(std::cin, u);
                 std::cout << "Новые права (1 - ADMIN, 0 - READ_ONLY): "; std::getline(std::cin, r);
+                if (r != "0" && r != "1") {
+                    std::cout << "[Ошибка]: введите 1 или 0.\n";
+                    continue;
+                }
                 engine.ChangeUserRole(u, r == "1");
                 std::cout << "Права обновлены.\n";
+            } else {
+                std::cout << "Неверный выбор. Введите число от 1 до 4.\n";
             }
         } catch (const std::exception& e) {
             std::cout << "[Ошибка]: " << e.what() << "\n";
@@ -233,6 +317,8 @@ void Menu::ImportExportMenu() {
                 std::cout << "Имя файла дампа: "; std::getline(std::cin, f);
                 engine.LoadBinaryDump(f);
                 std::cout << "Бинарный дамп загружен.\n";
+            } else {
+                std::cout << "Неверный выбор. Введите число от 1 до 5.\n";
             }
         } catch (const std::exception& e) {
             std::cout << "[Ошибка]: " << e.what() << "\n";
@@ -258,12 +344,12 @@ void Menu::TransactionLogMenu() {
                 if (hist.Empty()) {
                     std::cout << "Журнал пуст.\n";
                 } else {
-                    for (size_t i = 0; i < hist.Size(); ++i) {
-                        const auto& rec = hist.Get(i);
-                        std::cout << "[" << i + 1 << "] " << rec.timestamp
-                                  << " (" << rec.username << ") "
-                                  << (rec.is_mutating ? "[WRITE] " : "[READ] ")
-                                  << rec.query << "\n";
+                    size_t idx = 1;
+                    for (auto it = hist.Cbegin(); it != hist.Cend(); ++it, ++idx) {
+                        std::cout << "[" << idx << "] " << it->timestamp
+                                  << " (" << it->username << ") "
+                                  << (it->is_mutating ? "[WRITE] " : "[READ] ")
+                                  << it->query << "\n";
                     }
                 }
             } else if (ch == "2") {
@@ -275,6 +361,8 @@ void Menu::TransactionLogMenu() {
                 } else {
                     std::cout << "Нет операций для отката.\n";
                 }
+            } else {
+                std::cout << "Неверный выбор. Введите число от 1 до 4.\n";
             }
         } catch (const std::exception& e) {
             std::cout << "[Ошибка]: " << e.what() << "\n";

@@ -13,6 +13,8 @@ struct CLIConfig {
     std::string log_level = "INFO";
     std::string username = "admin";
     std::string password = "1234";
+    bool log_console = false;
+    bool show_help = false;
 };
 
 /**
@@ -20,7 +22,20 @@ struct CLIConfig {
  */
 class Menu {
 public:
+    /**
+     * @brief Разбирает и валидирует аргументы командной строки.
+     * @throws std::invalid_argument При неизвестном флаге или некорректном значении аргумента.
+     */
     [[nodiscard]] static CLIConfig ParseArgs(int argc, char* argv[]);
+
+    /**
+     * @brief Печатает справку по использованию аргументов командной строки.
+     */
+    static void PrintHelp();
+
+    /**
+     * @brief Точка входа пользовательского интерфейса и CLI-режимов.
+     */
     static int RunApplication(int argc, char* argv[]);
 
 private:
