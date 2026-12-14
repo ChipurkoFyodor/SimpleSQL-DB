@@ -17,7 +17,9 @@ std::string CurrentTimestamp() {
 }
 
 std::string NormalizeName(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), ::toupper);
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+        return static_cast<char>(std::toupper(c));
+    });
     return s;
 }
 } // namespace
