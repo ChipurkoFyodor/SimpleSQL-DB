@@ -292,6 +292,12 @@ public:
     void RemoveAt(std::size_t ind);
 
     /**
+     * @brief Меняет местами два списка.
+     * @param other Список, с которым меняется текущий.
+     */
+    void Swap(MyList<T>& other) noexcept;
+
+    /**
      * @brief Возвращает элемент по порядковому индексу.
      * @throws std::out_of_range Если индекс >= Size().
      */
@@ -384,33 +390,18 @@ void MyList<T>::Clear() noexcept {
 
 template <typename T>
 MyList<T>& MyList<T>::operator=(const MyList& other) {
-    if (this == &other) {
-        return *this;
-    }
-    Clear();
-    Direction* ptr = other.sentinel_.next;
-    while (ptr != &other.sentinel_) {
-        InsertAfter(sentinel_.prev, static_cast<MyListNode*>(ptr)->value);
-        ptr = ptr->next;
+    if (this != &other) {
+        MyList<T> temp(other);
+        Swap(temp);
     }
     return *this;
 }
 
 template <typename T>
 MyList<T>& MyList<T>::operator=(MyList&& other) noexcept {
-    if (this == &other) {
-        return *this;
-    }
-    Clear();
-    size_ = other.size_;
-    if (!other.Empty()) {
-        sentinel_.next = other.sentinel_.next;
-        sentinel_.prev = other.sentinel_.prev;
-        sentinel_.next->prev = &sentinel_;
-        sentinel_.prev->next = &sentinel_;
-        other.sentinel_.next = &other.sentinel_;
-        other.sentinel_.prev = &other.sentinel_;
-        other.size_ = 0;
+    if (this != &other) {
+        Clear();
+        Swap(other);
     }
     return *this;
 }
@@ -499,6 +490,38 @@ void MyList<T>::Erase(Iterator it) {
         throw std::invalid_argument("Erase from end iterator");
     }
     EraseNode(it.ptr_);
+}
+
+template <typename T>
+void MyList<T>::Swap(MyList& other) noexcept {
+    if (this == &other) {
+        return;
+    }
+    const bool this_empty = (size_ == 0);
+    const bool other_empty = (other.size_ == 0);
+    Direction* this_first = sentinel_.next;
+    Direction* this_last = sentinel_.prev;
+    Direction* other_first = other.sentinel_.next;
+    Direction* other_last = other.sentinel_.prev;
+    if (other_empty) {
+        sentinel_.next = &sentinel_;
+        sentinel_.prev = &sentinel_;
+    } else {
+        sentinel_.next = other_first;
+        sentinel_.prev = other_last;
+        other_first->prev = &sentinel_;
+        other_last->next = &sentinel_;
+    }
+    if (this_empty) {
+        other.sentinel_.next = &other.sentinel_;
+        other.sentinel_.prev = &other.sentinel_;
+    } else {
+        other.sentinel_.next = this_first;
+        other.sentinel_.prev = this_last;
+        this_first->prev = &other.sentinel_;
+        this_last->next = &other.sentinel_;
+    }
+    std::swap(size_, other.size_);
 }
 
 template <typename T>
