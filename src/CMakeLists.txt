@@ -18,6 +18,7 @@ set(CORE_HEADERS
     SQLCommand.hpp
     DatabaseEngine.hpp
     Menu.hpp
+    BinaryIO.hpp
 )
 
 add_library(simplesql_core STATIC ${CORE_SOURCES} ${CORE_HEADERS})
