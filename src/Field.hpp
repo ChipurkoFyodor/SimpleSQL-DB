@@ -1,6 +1,7 @@
 #ifndef FIELD_HPP_SRC
 #define FIELD_HPP_SRC
 
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -10,17 +11,14 @@
 /**
  * @brief Перечисление поддерживаемых типов полей таблицы.
  */
-enum class FieldType : uint8_t {
-    INTEGER = 1,
-    STRING = 2,
-    BLOB = 3
-};
+enum class FieldType : uint8_t { INTEGER = 1, STRING = 2, BLOB = 3 };
 
 /**
  * @brief Базовый абстрактный класс поля записи БД.
  */
 class Field {
-public:
+   public:
+    Field() noexcept = default;
     virtual ~Field() noexcept = default;
 
     [[nodiscard]] virtual FieldType GetType() const noexcept = 0;
@@ -37,13 +35,19 @@ public:
 
     [[nodiscard]] static std::string TypeToString(FieldType type);
     [[nodiscard]] static FieldType StringToType(const std::string& str);
+
+   protected:
+    Field(const Field&) noexcept = default;
+    Field& operator=(const Field&) noexcept = default;
+    Field(Field&&) noexcept = default;
+    Field& operator=(Field&&) noexcept = default;
 };
 
 /**
  * @brief Поле для хранения целочисленных значений.
  */
 class IntegerField : public Field {
-public:
+   public:
     explicit IntegerField(int value = 0) noexcept;
     [[nodiscard]] FieldType GetType() const noexcept override;
     [[nodiscard]] std::string ToString() const override;
@@ -54,7 +58,7 @@ public:
     [[nodiscard]] bool LessThan(const Field& other) const override;
     void Serialize(std::ostream& out) const override;
 
-private:
+   private:
     int value_;
 };
 
@@ -62,7 +66,7 @@ private:
  * @brief Поле для хранения строк фиксированной или произвольной длины.
  */
 class StringField : public Field {
-public:
+   public:
     explicit StringField(const std::string& value = "", size_t max_length = 0);
     [[nodiscard]] FieldType GetType() const noexcept override;
     [[nodiscard]] std::string ToString() const override;
@@ -73,7 +77,7 @@ public:
     [[nodiscard]] bool LessThan(const Field& other) const override;
     void Serialize(std::ostream& out) const override;
 
-private:
+   private:
     std::string value_;
     size_t max_length_;
 };
@@ -82,7 +86,7 @@ private:
  * @brief Поле для хранения бинарных объектов (BLOB) или путей к файлам.
  */
 class BlobField : public Field {
-public:
+   public:
     explicit BlobField(const std::string& raw_or_path = "");
     explicit BlobField(const std::vector<uint8_t>& bytes);
     [[nodiscard]] FieldType GetType() const noexcept override;
@@ -95,7 +99,7 @@ public:
     void Serialize(std::ostream& out) const override;
     [[nodiscard]] const std::vector<uint8_t>& GetBytes() const noexcept;
 
-private:
+   private:
     std::vector<uint8_t> data_;
 };
 
