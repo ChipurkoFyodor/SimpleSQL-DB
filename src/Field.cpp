@@ -1,48 +1,57 @@
 #include "Field.hpp"
 
+#include <BinaryIO.hpp>
 #include <algorithm>
+#include <cctype>
 #include <stdexcept>
+#include <utility>
 
 std::string Field::TypeToString(FieldType type) {
     switch (type) {
-        case FieldType::INTEGER: return "INT";
-        case FieldType::STRING:  return "TEXT";
-        case FieldType::BLOB:    return "BLOB";
+        case FieldType::INTEGER:
+            return "INT";
+        case FieldType::STRING:
+            return "TEXT";
+        case FieldType::BLOB:
+            return "BLOB";
     }
     return "UNKNOWN";
 }
 
 FieldType Field::StringToType(const std::string& str) {
     std::string up = str;
-    std::transform(up.begin(), up.end(), up.begin(), ::toupper);
-    if (up == "INT" || up == "INTEGER") return FieldType::INTEGER;
-    if (up == "TEXT" || up == "STRING" || up == "VARCHAR") return FieldType::STRING;
-    if (up == "BLOB") return FieldType::BLOB;
+    std::ranges::transform(
+        up.begin(), up.end(), up.begin(), [](unsigned char c) { return std::toupper(c); });
+    if (up == "INT" || up == "INTEGER") {
+        return FieldType::INTEGER;
+    }
+    if (up == "TEXT" || up == "STRING" || up == "VARCHAR") {
+        return FieldType::STRING;
+    }
+    if (up == "BLOB") {
+        return FieldType::BLOB;
+    }
     throw std::invalid_argument("Unknown field type: " + str);
 }
 
 std::shared_ptr<Field> Field::Deserialize(std::istream& in) {
     uint8_t raw_type = 0;
-    in.read(reinterpret_cast<char*>(&raw_type), sizeof(raw_type));
-    FieldType type = static_cast<FieldType>(raw_type);
+    Read<uint8_t>(in, &raw_type);
+    auto type = static_cast<FieldType>(raw_type);
 
     if (type == FieldType::INTEGER) {
         int val = 0;
-        in.read(reinterpret_cast<char*>(&val), sizeof(val));
+        Read<int>(in, &val);
         return std::make_shared<IntegerField>(val);
-    } else if (type == FieldType::STRING) {
-        size_t len = 0;
-        in.read(reinterpret_cast<char*>(&len), sizeof(len));
-        std::string s(len, '\0');
-        in.read(&s[0], len);
+    }
+    if (type == FieldType::STRING) {
+        std::string s;
+        Read(in, &s);
         return std::make_shared<StringField>(s);
-    } else if (type == FieldType::BLOB) {
-        size_t len = 0;
-        in.read(reinterpret_cast<char*>(&len), sizeof(len));
-        std::vector<uint8_t> bytes(len);
-        if (len > 0) {
-            in.read(reinterpret_cast<char*>(bytes.data()), len);
-        }
+    }
+    if (type == FieldType::BLOB) {
+        std::vector<uint8_t> bytes;
+        Read(in, &bytes);
         return std::make_shared<BlobField>(bytes);
     }
     throw std::runtime_error("Corrupted binary stream while reading Field");
@@ -87,14 +96,21 @@ bool IntegerField::LessThan(const Field& other) const {
 }
 
 void IntegerField::Serialize(std::ostream& out) const {
-    uint8_t t = static_cast<uint8_t>(FieldType::INTEGER);
-    out.write(reinterpret_cast<const char*>(&t), sizeof(t));
-    out.write(reinterpret_cast<const char*>(&value_), sizeof(value_));
+    auto t = static_cast<uint8_t>(FieldType::INTEGER);
+    Write<uint8_t>(out, t);
+    Write<int>(out, value_);
 }
 
 // --- StringField ---
 StringField::StringField(const std::string& value, size_t max_length)
     : value_(value), max_length_(max_length) {
+    if (max_length_ > 0 && value_.size() > max_length_) {
+        value_ = value_.substr(0, max_length_);
+    }
+}
+
+StringField::StringField(std::string&& value, size_t max_length)
+    : value_(std::move(value)), max_length_(max_length) {
     if (max_length_ > 0 && value_.size() > max_length_) {
         value_ = value_.substr(0, max_length_);
     }
@@ -137,11 +153,9 @@ bool StringField::LessThan(const Field& other) const {
 }
 
 void StringField::Serialize(std::ostream& out) const {
-    uint8_t t = static_cast<uint8_t>(FieldType::STRING);
-    out.write(reinterpret_cast<const char*>(&t), sizeof(t));
-    size_t len = value_.size();
-    out.write(reinterpret_cast<const char*>(&len), sizeof(len));
-    out.write(value_.data(), len);
+    auto t = static_cast<uint8_t>(FieldType::STRING);
+    Write<uint8_t>(out, t);
+    Write(out, value_);
 }
 
 // --- BlobField ---
@@ -157,7 +171,7 @@ FieldType BlobField::GetType() const noexcept {
 }
 
 std::string BlobField::ToString() const {
-    return std::string(data_.begin(), data_.end());
+    return {data_.begin(), data_.end()};
 }
 
 int BlobField::ToInt() const noexcept {
@@ -181,13 +195,9 @@ bool BlobField::LessThan(const Field& other) const {
 }
 
 void BlobField::Serialize(std::ostream& out) const {
-    uint8_t t = static_cast<uint8_t>(FieldType::BLOB);
-    out.write(reinterpret_cast<const char*>(&t), sizeof(t));
-    size_t len = data_.size();
-    out.write(reinterpret_cast<const char*>(&len), sizeof(len));
-    if (len > 0) {
-        out.write(reinterpret_cast<const char*>(data_.data()), len);
-    }
+    auto t = static_cast<uint8_t>(FieldType::BLOB);
+    Write<uint8_t>(out, t);
+    Write(out, data_);
 }
 
 const std::vector<uint8_t>& BlobField::GetBytes() const noexcept {

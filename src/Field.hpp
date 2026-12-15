@@ -68,6 +68,7 @@ class IntegerField : public Field {
 class StringField : public Field {
    public:
     explicit StringField(const std::string& value = "", size_t max_length = 0);
+    explicit StringField(std::string&& value, size_t max_length = 0);
     [[nodiscard]] FieldType GetType() const noexcept override;
     [[nodiscard]] std::string ToString() const override;
     [[nodiscard]] int ToInt() const noexcept override;

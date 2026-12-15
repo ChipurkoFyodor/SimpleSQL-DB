@@ -6,9 +6,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <ios>
-#include <istream>
-#include <ostream>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -46,8 +44,9 @@ inline void Read(std::istream& in, std::string* s, std::uint64_t max_len = 10'00
         throw std::runtime_error("Cannot read over limit. Check serialized file");
     }
     s->resize(s->size() + len);
-    if (!in.read(std::next(s->data(), static_cast<std::ptrdiff_t>(s->size() - len)), 
-    static_cast<std::streamsize>(len))) {
+    if (!in.read(
+            std::next(s->data(), static_cast<std::ptrdiff_t>(s->size() - len)),
+            static_cast<std::streamsize>(len))) {
         throw std::ios_base::failure("Input file is corrupted");
     }
 }
@@ -59,7 +58,8 @@ inline void Write(std::ostream& out, const std::string& s) {
     }
 }
 
-inline void Read(std::istream& in, std::vector<std::uint8_t>* blob, std::uint64_t max_len = 10'000'000) {
+inline void Read(
+    std::istream& in, std::vector<std::uint8_t>* blob, std::uint64_t max_len = 10'000'000) {
     if (blob == nullptr) {
         throw std::invalid_argument("Null pointer passed to read");
     }
@@ -68,16 +68,17 @@ inline void Read(std::istream& in, std::vector<std::uint8_t>* blob, std::uint64_
     if (len > max_len) {
         throw std::runtime_error("Cannot read over limit. Check serialized file");
     }
-    std::size_t start = blob->size();
+    const std::size_t start = blob->size();
     blob->resize(blob->size() + len);
     std::array<char, 128> buf{};
     for (std::size_t i = start; i < blob->size(); i += 128) {
-        int block = std::min(128, static_cast<int>(blob->size() - i));
+        const int block = std::min(128, static_cast<int>(blob->size() - i));
         if (!in.read(buf.data(), block)) {
             throw std::ios_base::failure("Input file is corrupted");
         }
-        std::copy(buf.begin(), std::next(buf.begin(), block), 
-        blob->begin() + static_cast<std::ptrdiff_t>(i));
+        std::ranges::copy(
+            buf.begin(), std::next(buf.begin(), block),
+            blob->begin() + static_cast<std::ptrdiff_t>(i));
     }
 }
 
@@ -85,10 +86,10 @@ inline void Write(std::ostream& out, const std::vector<uint8_t>& blob) {
     Write(out, static_cast<uint64_t>(blob.size()));
     std::array<char, 128> buf{};
     for (std::size_t i = 0; i < blob.size(); i += 128) {
-        int block = std::min(128, static_cast<int>(blob.size() - i));
-        std::copy(std::next(blob.begin(), static_cast<std::ptrdiff_t>(i)), 
-        std::next(blob.begin(), static_cast<std::ptrdiff_t>(i) + block), 
-        buf.begin());
+        const int block = std::min(128, static_cast<int>(blob.size() - i));
+        std::ranges::copy(
+            std::next(blob.begin(), static_cast<std::ptrdiff_t>(i)),
+            std::next(blob.begin(), static_cast<std::ptrdiff_t>(i) + block), buf.begin());
         if (!out.write(buf.data(), block)) {
             throw std::ios_base::failure("Output file is corrupted");
         }
