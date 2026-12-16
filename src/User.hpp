@@ -8,7 +8,7 @@
  * @brief Базовый абстрактный класс пользователя СУБД.
  */
 class User {
-protected:
+private:
     std::string username_;
     std::string password_;
 
@@ -18,7 +18,12 @@ public:
      * @param username Логин пользователя.
      * @param password Пароль пользователя.
      */
-    User(const std::string& username, const std::string& password);
+    User(std::string username, std::string password);
+    User(const User&) = default;
+    User(User&&) noexcept = default;
+    User& operator=(const User&) = default;
+    User& operator=(User&&) = default;
+    
     virtual ~User() noexcept = default;
 
     /**
@@ -29,7 +34,12 @@ public:
     /**
      * @brief Проверяет совпадение пароля.
      */
-    [[nodiscard]] bool CheckPassword(const std::string& password) const noexcept;
+     [[nodiscard]] bool CheckPassword(const std::string& password) const noexcept;
+     
+    /**
+     * @brief Создаёт копию пользователя с новой ролью и сохранением пароля.
+     */
+    [[nodiscard]] std::shared_ptr<User> WithRole(bool is_admin) const;
 
     /**
      * @brief Проверяет наличие прав на чтение (SELECT).
@@ -50,11 +60,6 @@ public:
      * @brief Возвращает строковое название роли пользователя.
      */
     [[nodiscard]] virtual std::string GetRole() const = 0;
-
-    /**
-     * @brief Создаёт копию пользователя с новой ролью и сохранением пароля.
-     */
-    [[nodiscard]] virtual std::shared_ptr<User> WithRole(bool is_admin) const = 0;
 };
 
 /**
@@ -67,7 +72,6 @@ public:
     [[nodiscard]] bool CanWrite() const noexcept override;
     [[nodiscard]] bool CanManageUsers() const noexcept override;
     [[nodiscard]] std::string GetRole() const override;
-    [[nodiscard]] std::shared_ptr<User> WithRole(bool is_admin) const override;
 };
 
 /**
@@ -80,7 +84,6 @@ public:
     [[nodiscard]] bool CanWrite() const noexcept override;
     [[nodiscard]] bool CanManageUsers() const noexcept override;
     [[nodiscard]] std::string GetRole() const override;
-    [[nodiscard]] std::shared_ptr<User> WithRole(bool is_admin) const override;
 };
 
 #endif
