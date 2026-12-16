@@ -1,19 +1,85 @@
 #include "Table.hpp"
 
+#include "BinaryIO.hpp"
+
 #include <algorithm>
+#include <cctype>
+#include <cstdint>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
-Table::Table(const std::string& name, const std::vector<Column>& columns)
-    : name_(name), columns_order_(columns) {
+namespace {
+void CheckRowUnique(
+    const Row& row, const std::vector<Column>& cols, const std::set<std::string>& unique_keys) {
+    for (size_t i = 0; i < cols.size(); ++i) {
+        if (cols[i].is_unique) {
+            const std::string key = cols[i].name + "\x1F" + row.Fields()[i]->ToString();
+            if (unique_keys.contains(key)) {
+                throw std::runtime_error(
+                    "UNIQUE constraint failed: " + cols[i].name + " = " +
+                    row.Fields()[i]->ToString());
+            }
+        }
+    }
+}
+
+/**
+ * @brief вставка уникальных полей strong exception guarantee
+ */
+void InsertRowUnique(
+    const Row& row, const std::vector<Column>& cols, std::set<std::string>& unique_keys) {
+    std::vector<std::set<std::string>::iterator> hist;
+    hist.reserve(std::ranges::count_if(cols.begin(), cols.end(), [](const Column& c) {
+        return c.is_unique;
+    }));
+    for (size_t i = 0; i < cols.size(); ++i) {
+        if (cols[i].is_unique) {
+            const std::string unique_tag = cols[i].name + "\x1F" + row.Fields()[i]->ToString();
+            try {
+                hist.push_back(unique_keys.insert(unique_tag).first);
+            } catch (...) {
+                while (!hist.empty()) {
+                    unique_keys.erase(hist.back());
+                    hist.pop_back();
+                }
+                throw;
+            }
+        }
+    }
+}
+
+/**
+ * @brief Проверяет, совпадают ли соответствующие типы полей строки и типы столбцов
+ * @return 0 -- если не совпадают
+           1 -- если совпадают
+           2 -- если количество записей в строке не совпадает количеством столбцов
+ */
+uint8_t CheckTypes(const Row& row, const std::vector<Column>& cols) {
+    if (row.Fields().size() == cols.size()) {
+        for (size_t i = 0; i < cols.size(); ++i) {
+            if (cols[i].type != row.Fields()[i]->GetType()) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    return 2;
+}
+}  // namespace
+
+Table::Table(std::string name, const std::vector<Column>& columns)
+    : name_(std::move(name)), columns_order_(columns) {
     for (size_t i = 0; i < columns_order_.size(); ++i) {
         columns_order_[i].index = i;
         std::string key = columns_order_[i].name;
-        std::transform(key.begin(), key.end(), key.begin(), ::toupper);
+        std::ranges::transform(
+            key.begin(), key.end(), key.begin(), [](unsigned char c) { return std::toupper(c); });
         columns_map_[key] = columns_order_[i];
     }
+    RebuildUniqueKeys();
 }
 
 Table::Table(const Table& other)
@@ -54,8 +120,10 @@ const std::map<std::string, Column>& Table::GetColumnsMap() const noexcept {
 
 int Table::GetColumnIndex(const std::string& col_name) const {
     std::string key = col_name;
-    std::transform(key.begin(), key.end(), key.begin(), ::toupper);
-    auto it = columns_map_.find(key);
+    std::ranges::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) {
+        return static_cast<char>(std::toupper(c));
+    });
+    const auto it = columns_map_.find(key);
     if (it == columns_map_.end()) {
         return -1;
     }
@@ -70,12 +138,6 @@ void Table::InsertRow(const std::vector<std::string>& raw_values) {
     for (size_t i = 0; i < columns_order_.size(); ++i) {
         const auto& col = columns_order_[i];
         const std::string& val = raw_values[i];
-        if (col.is_unique) {
-            std::string unique_tag = col.name + ":" + val;
-            if (unique_keys_.count(unique_tag) > 0) {
-                throw std::runtime_error("UNIQUE constraint failed: " + col.name + " = " + val);
-            }
-        }
         if (col.type == FieldType::INTEGER) {
             int parsed = 0;
             try {
@@ -88,24 +150,35 @@ void Table::InsertRow(const std::vector<std::string>& raw_values) {
                 throw std::invalid_argument(
                     "Type error: expected INT for column " + col.name + ", got '" + val + "'");
             }
-            new_row.fields.push_back(std::make_shared<IntegerField>(parsed));
+            new_row.Fields().push_back(std::make_shared<IntegerField>(parsed));
         } else if (col.type == FieldType::STRING) {
-            new_row.fields.push_back(std::make_shared<StringField>(val));
+            new_row.Fields().push_back(std::make_shared<StringField>(val));
         } else if (col.type == FieldType::BLOB) {
-            new_row.fields.push_back(std::make_shared<BlobField>(val));
+            new_row.Fields().push_back(std::make_shared<BlobField>(val));
         }
     }
-    for (size_t i = 0; i < columns_order_.size(); ++i) {
-        if (columns_order_[i].is_unique) {
-            unique_keys_.insert(columns_order_[i].name + ":" + raw_values[i]);
-        }
-    }
-    rows_.push_back(new_row);
+    InsertTypedRow(new_row);
 }
 
 void Table::InsertTypedRow(const Row& row) {
-    rows_.push_back(row.Clone());
-    RebuildUniqueKeys();
+    switch (CheckTypes(row, columns_order_)) {
+        case 0:
+            throw std::invalid_argument("Row fields' types and columns' types differ");
+        case 1:
+            CheckRowUnique(row, columns_order_, unique_keys_);
+            rows_.push_back(row.Clone());
+            try {
+                InsertRowUnique(row, columns_order_, unique_keys_);
+            } catch (...) {
+                rows_.pop_back();
+                throw;
+            }
+            break;
+        case 2:
+            throw std::invalid_argument("Column count mismatch in INSERT");
+        default:
+            throw std::runtime_error("Unknown result");
+    }
 }
 
 std::vector<Row>& Table::GetRows() noexcept {
@@ -125,7 +198,7 @@ void Table::RebuildUniqueKeys() {
     for (const auto& row : rows_) {
         for (size_t i = 0; i < columns_order_.size(); ++i) {
             if (columns_order_[i].is_unique) {
-                unique_keys_.insert(columns_order_[i].name + ":" + row.fields[i]->ToString());
+                unique_keys_.insert(columns_order_[i].name + "\x1F" + row.Fields()[i]->ToString());
             }
         }
     }
@@ -138,17 +211,18 @@ void Table::ExportToCSV(const std::string& filepath) const {
     }
 
     for (size_t i = 0; i < columns_order_.size(); ++i) {
-        out << columns_order_[i].name << ":" << Field::TypeToString(columns_order_[i].type);
+        out << columns_order_[i].name << "\x1F" << Field::TypeToString(columns_order_[i].type)
+            << "\x1F" << (columns_order_[i].is_unique ? "1" : "0");
         if (i + 1 < columns_order_.size()) {
             out << ",";
         }
     }
     out << "\n";
 
-    for (auto it = Cbegin(); it != Cend(); ++it) {
-        for (size_t i = 0; i < it->fields.size(); ++i) {
-            out << it->fields[i]->ToString();
-            if (i + 1 < it->fields.size()) {
+    for (const auto& it : rows_) {
+        for (size_t i = 0; i < it.Fields().size(); ++i) {
+            out << it.Fields()[i]->ToString();
+            if (i + 1 < it.Fields().size()) {
                 out << ",";
             }
         }
@@ -172,13 +246,28 @@ void Table::ImportFromCSV(const std::string& filepath) {
         std::string col_def;
         size_t idx = 0;
         while (std::getline(ss, col_def, ',')) {
-            auto colon = col_def.find(':');
-            std::string col_name = (colon == std::string::npos) ? col_def : col_def.substr(0, colon);
-            std::string col_type = (colon == std::string::npos) ? "TEXT" : col_def.substr(colon + 1);
-            Column c{col_name, Field::StringToType(col_type), idx++, false};
+            const auto first_sep = col_def.find('\x1F');
+            const auto last_sep = col_def.rfind('\x1F');
+
+            std::string col_name = col_def;
+            std::string col_type = "TEXT";
+            bool col_unique = false;
+
+            if (first_sep != std::string::npos) {
+                col_name = col_def.substr(0, first_sep);
+                if (first_sep == last_sep) {
+                    col_type = col_def.substr(first_sep + 1);
+                } else {
+                    col_type = col_def.substr(first_sep + 1, last_sep - first_sep - 1);
+                    col_unique = (col_def.substr(last_sep + 1) == "1");
+                }
+            }
+            auto c = Column(col_name, Field::StringToType(col_type), idx++, col_unique);
             columns_order_.push_back(c);
             std::string key = col_name;
-            std::transform(key.begin(), key.end(), key.begin(), ::toupper);
+            std::ranges::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) {
+                return std::toupper(c);
+            });
             columns_map_[key] = c;
         }
     }
@@ -201,59 +290,47 @@ void Table::ImportFromCSV(const std::string& filepath) {
 }
 
 void Table::Serialize(std::ostream& out) const {
-    size_t name_len = name_.size();
-    out.write(reinterpret_cast<const char*>(&name_len), sizeof(name_len));
-    out.write(name_.data(), name_len);
-
-    size_t col_count = columns_order_.size();
-    out.write(reinterpret_cast<const char*>(&col_count), sizeof(col_count));
+    Write(out, name_);
+    Write<uint64_t>(out, columns_order_.size());
     for (const auto& col : columns_order_) {
-        size_t c_len = col.name.size();
-        out.write(reinterpret_cast<const char*>(&c_len), sizeof(c_len));
-        out.write(col.name.data(), c_len);
-        uint8_t t = static_cast<uint8_t>(col.type);
-        out.write(reinterpret_cast<const char*>(&t), sizeof(t));
-        uint8_t u = col.is_unique ? 1 : 0;
-        out.write(reinterpret_cast<const char*>(&u), sizeof(u));
+        Write(out, col.name);
+        Write<uint8_t>(out, static_cast<uint8_t>(col.type));
+        const uint8_t u = col.is_unique ? 1 : 0;
+        Write<uint8_t>(out, u);
     }
 
-    size_t row_count = rows_.size();
-    out.write(reinterpret_cast<const char*>(&row_count), sizeof(row_count));
+    Write<uint64_t>(out, rows_.size());
     for (const auto& row : rows_) {
-        for (const auto& field : row.fields) {
+        for (const auto& field : row.Fields()) {
             field->Serialize(out);
         }
     }
 }
 
 Table Table::Deserialize(std::istream& in) {
-    size_t name_len = 0;
-    in.read(reinterpret_cast<char*>(&name_len), sizeof(name_len));
-    std::string t_name(name_len, '\0');
-    in.read(&t_name[0], name_len);
+    std::string t_name;
+    Read(in, &t_name);
 
-    size_t col_count = 0;
-    in.read(reinterpret_cast<char*>(&col_count), sizeof(col_count));
+    uint64_t col_count = 0;
+    Read<uint64_t>(in, &col_count);
     std::vector<Column> cols;
     for (size_t i = 0; i < col_count; ++i) {
-        size_t c_len = 0;
-        in.read(reinterpret_cast<char*>(&c_len), sizeof(c_len));
-        std::string c_name(c_len, '\0');
-        in.read(&c_name[0], c_len);
+        std::string c_name;
+        Read(in, &c_name);
         uint8_t t = 0;
-        in.read(reinterpret_cast<char*>(&t), sizeof(t));
+        Read<uint8_t>(in, &t);
         uint8_t u = 0;
-        in.read(reinterpret_cast<char*>(&u), sizeof(u));
-        cols.push_back(Column{c_name, static_cast<FieldType>(t), i, u != 0});
+        Read<uint8_t>(in, &u);
+        cols.emplace_back(c_name, static_cast<FieldType>(t), i, u != 0);
     }
 
     Table table(t_name, cols);
-    size_t row_count = 0;
-    in.read(reinterpret_cast<char*>(&row_count), sizeof(row_count));
+    uint64_t row_count = 0;
+    Read<uint64_t>(in, &row_count);
     for (size_t r = 0; r < row_count; ++r) {
         Row row;
         for (size_t c = 0; c < col_count; ++c) {
-            row.fields.push_back(Field::Deserialize(in));
+            row.Fields().push_back(Field::Deserialize(in));
         }
         table.InsertTypedRow(row);
     }
@@ -263,7 +340,7 @@ Table Table::Deserialize(std::istream& in) {
 std::string Table::DescribeSchema() const {
     std::ostringstream oss;
     oss << "Table: " << name_ << " (" << rows_.size() << " rows)\n";
-    std::for_each(columns_order_.begin(), columns_order_.end(), [&oss](const Column& c) {
+    std::ranges::for_each(columns_order_.begin(), columns_order_.end(), [&oss](const Column& c) {
         oss << "  - " << c.name << " [" << Field::TypeToString(c.type) << "]"
             << (c.is_unique ? " UNIQUE" : "") << "\n";
     });

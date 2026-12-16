@@ -15,6 +15,11 @@ class DatabaseEngine;
  */
 class SQLCommand {
 public:
+    SQLCommand() noexcept = default;
+    SQLCommand(const SQLCommand&) noexcept = default;
+    SQLCommand(SQLCommand&&) noexcept = default;
+    SQLCommand& operator=(const SQLCommand&) = default;
+    SQLCommand& operator=(SQLCommand&&) = default;
     virtual ~SQLCommand() noexcept = default;
 
     /**
@@ -149,7 +154,7 @@ public:
  */
 class SQLParser {
 private:
-    static const std::set<std::string> reserved_keywords_;
+    static const std::set<std::string> kReservedKeywords;
 
 public:
     [[nodiscard]] static std::unique_ptr<SQLCommand> Parse(const std::string& raw_sql);

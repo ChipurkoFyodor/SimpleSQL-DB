@@ -8,7 +8,7 @@
 #include <sstream>
 #include <stdexcept>
 
-const std::set<std::string> SQLParser::reserved_keywords_ = {
+const std::set<std::string> SQLParser::kReservedKeywords = {
     "SELECT", "FROM", "WHERE", "ORDER", "BY", "ASC", "DESC",
     "INSERT", "INTO", "VALUES", "CREATE", "TABLE", "DROP",
     "UPDATE", "SET", "DELETE", "COUNT", "SUM", "AVG", "MIN", "MAX",
@@ -16,19 +16,21 @@ const std::set<std::string> SQLParser::reserved_keywords_ = {
 };
 
 const std::set<std::string>& SQLParser::GetReservedKeywords() noexcept {
-    return reserved_keywords_;
+    return kReservedKeywords;
 }
 
 namespace {
 std::string Trim(const std::string& s) {
     size_t start = s.find_first_not_of(" \t\r\n");
-    if (start == std::string::npos) return "";
+    if (start == std::string::npos) {
+        return "";
+    }
     size_t end = s.find_last_not_of(" \t\r\n");
     return s.substr(start, end - start + 1);
 }
 
 std::string ToUpper(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), ::toupper);
+    std::ranges::transform(s.begin(), s.end(), s.begin(), ::toupper);
     return s;
 }
 
@@ -149,20 +151,20 @@ std::string SelectCommand::Execute(DatabaseEngine& engine) {
                 } else if (func == "SUM" || func == "AVG") {
                     double sum = 0.0;
                     for (const auto& r : filtered_rows) {
-                        sum += r.fields[col_idx]->ToDouble();
+                        sum += r.Fields()[col_idx]->ToDouble();
                     }
                     double val = (func == "SUM") ? sum : (sum / filtered_rows.size());
                     oss << header << " = " << val;
                 } else if (func == "MIN") {
-                    std::shared_ptr<Field> min_field = filtered_rows[0].fields[col_idx];
+                    std::shared_ptr<Field> min_field = filtered_rows[0].Fields()[col_idx];
                     for (const auto& r : filtered_rows) {
-                        if (r.fields[col_idx]->LessThan(*min_field)) min_field = r.fields[col_idx];
+                        if (r.Fields()[col_idx]->LessThan(*min_field)) min_field = r.Fields()[col_idx];
                     }
                     oss << header << " = " << min_field->ToString();
                 } else if (func == "MAX") {
-                    std::shared_ptr<Field> max_field = filtered_rows[0].fields[col_idx];
+                    std::shared_ptr<Field> max_field = filtered_rows[0].Fields()[col_idx];
                     for (const auto& r : filtered_rows) {
-                        if (max_field->LessThan(*r.fields[col_idx])) max_field = r.fields[col_idx];
+                        if (max_field->LessThan(*r.Fields()[col_idx])) max_field = r.Fields()[col_idx];
                     }
                     oss << header << " = " << max_field->ToString();
                 }
@@ -182,9 +184,9 @@ std::string SelectCommand::Execute(DatabaseEngine& engine) {
         std::sort(filtered_rows.begin(), filtered_rows.end(),
                   [sort_idx, this](const Row& a, const Row& b) {
                       if (order_ascending_) {
-                          return a.fields[sort_idx]->LessThan(*b.fields[sort_idx]);
+                          return a.Fields()[sort_idx]->LessThan(*b.Fields()[sort_idx]);
                       } else {
-                          return b.fields[sort_idx]->LessThan(*a.fields[sort_idx]);
+                          return b.Fields()[sort_idx]->LessThan(*a.Fields()[sort_idx]);
                       }
                   });
     }
@@ -215,7 +217,7 @@ std::string SelectCommand::Execute(DatabaseEngine& engine) {
 
     std::for_each(filtered_rows.cbegin(), filtered_rows.cend(), [&](const Row& r) {
         for (int idx : col_indices) {
-            oss << std::left << std::setw(15) << r.fields[idx]->ToString() << "| ";
+            oss << std::left << std::setw(15) << r.Fields()[idx]->ToString() << "| ";
         }
         oss << "\n";
     });
@@ -249,11 +251,11 @@ std::string UpdateCommand::Execute(DatabaseEngine& engine) {
                 if (col_idx < 0) throw std::runtime_error("Unknown column in UPDATE: " + assign.first);
                 FieldType type = table.GetColumns()[col_idx].type;
                 if (type == FieldType::INTEGER) {
-                    it->fields[col_idx] = std::make_shared<IntegerField>(std::stoi(assign.second));
+                    it->Fields()[col_idx] = std::make_shared<IntegerField>(std::stoi(assign.second));
                 } else if (type == FieldType::STRING) {
-                    it->fields[col_idx] = std::make_shared<StringField>(assign.second);
+                    it->Fields()[col_idx] = std::make_shared<StringField>(assign.second);
                 } else {
-                    it->fields[col_idx] = std::make_shared<BlobField>(assign.second);
+                    it->Fields()[col_idx] = std::make_shared<BlobField>(assign.second);
                 }
             }
             ++updated_count;

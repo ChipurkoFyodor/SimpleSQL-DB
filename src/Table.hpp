@@ -22,19 +22,29 @@ struct Column {
 /**
  * @brief Физическая строка (запись) таблицы.
  */
-struct Row {
-    std::vector<std::shared_ptr<Field>> fields;
-
+class Row {
+   public:
     Row() noexcept = default;
-    explicit Row(const std::vector<std::shared_ptr<Field>>& f) : fields(f) {}
+    explicit Row(const std::vector<std::shared_ptr<Field>>& f) : fields_(f) {}
 
     [[nodiscard]] Row Clone() const {
         Row copy;
-        for (const auto& f : fields) {
-            copy.fields.push_back(f->Clone());
+        for (const auto& f : fields_) {
+            copy.fields_.push_back(f->Clone());
         }
         return copy;
     }
+
+    [[nodiscard]] auto& Fields() {
+        return fields_;
+    }
+
+    [[nodiscard]] const auto& Fields() const {
+        return fields_;
+    }
+
+   private:
+    std::vector<std::shared_ptr<Field>> fields_;
 };
 
 /**
@@ -42,13 +52,14 @@ struct Row {
  */
 class Table {
 public:
-    using iterator = std::vector<Row>::iterator;
-    using const_iterator = std::vector<Row>::const_iterator;
+    using Iterator = std::vector<Row>::iterator;
+    using ConstIterator = std::vector<Row>::const_iterator;
 
     Table() noexcept = default;
-    Table(const std::string& name, const std::vector<Column>& columns);
+    Table(std::string name, const std::vector<Column>& columns);
     Table(const Table& other);
     Table(Table&& other) noexcept = default;
+    ~Table() = default;
     Table& operator=(const Table& other);
     Table& operator=(Table&& other) noexcept = default;
 
@@ -74,12 +85,12 @@ public:
 
     [[nodiscard]] std::string DescribeSchema() const;
 
-    [[nodiscard]] iterator Begin() noexcept { return rows_.begin(); }
-    [[nodiscard]] iterator End() noexcept { return rows_.end(); }
-    [[nodiscard]] const_iterator Begin() const noexcept { return rows_.begin(); }
-    [[nodiscard]] const_iterator End() const noexcept { return rows_.end(); }
-    [[nodiscard]] const_iterator Cbegin() const noexcept { return rows_.cbegin(); }
-    [[nodiscard]] const_iterator Cend() const noexcept { return rows_.cend(); }
+    [[nodiscard]] Iterator Begin() noexcept { return rows_.begin(); }
+    [[nodiscard]] Iterator End() noexcept { return rows_.end(); }
+    [[nodiscard]] ConstIterator Begin() const noexcept { return rows_.begin(); }
+    [[nodiscard]] ConstIterator End() const noexcept { return rows_.end(); }
+    [[nodiscard]] ConstIterator Cbegin() const noexcept { return rows_.cbegin(); }
+    [[nodiscard]] ConstIterator Cend() const noexcept { return rows_.cend(); }
 
 private:
     std::string name_;

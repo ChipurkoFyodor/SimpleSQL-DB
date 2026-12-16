@@ -157,7 +157,7 @@ bool RPNEvaluator::Evaluate(const std::vector<RPNToken>& rpn, const Row& row, co
             if (col_idx < 0) {
                 throw std::runtime_error("Unknown column in WHERE: " + token.text);
             }
-            const auto& f = row.fields[col_idx];
+            const auto& f = row.Fields()[col_idx];
             if (f->GetType() == FieldType::INTEGER) {
                 st.push({true, f->ToDouble(), f->ToString()});
             } else {
