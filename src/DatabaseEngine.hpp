@@ -4,6 +4,7 @@
 #include "MyList.hpp"
 #include "Table.hpp"
 #include "User.hpp"
+
 #include <map>
 #include <memory>
 #include <string>
@@ -16,19 +17,20 @@ struct TransactionRecord {
     std::string timestamp;
     std::string username;
     std::string query;
-    bool is_mutating;
+    bool is_mutating = false;
     std::map<std::string, Table> snapshot_before;
-
-    [[nodiscard]] bool operator==(const TransactionRecord& other) const noexcept {
-        return timestamp == other.timestamp && query == other.query && username == other.username;
-    }
 };
+
+[[nodiscard]] inline bool operator==(
+    const TransactionRecord& lhs, const TransactionRecord& rhs) noexcept {
+    return lhs.timestamp == rhs.timestamp && lhs.query == rhs.query && lhs.username == rhs.username;
+}
 
 /**
  * @brief Единственный экземпляр ядра СУБД (Паттерн Singleton).
  */
 class DatabaseEngine {
-private:
+   private:
     std::map<std::string, Table> tables_;
     std::map<std::string, std::shared_ptr<User>> users_;
     std::shared_ptr<User> current_user_;
@@ -36,9 +38,12 @@ private:
 
     DatabaseEngine();
 
-public:
+   public:
     DatabaseEngine(const DatabaseEngine&) = delete;
     DatabaseEngine& operator=(const DatabaseEngine&) = delete;
+    DatabaseEngine(DatabaseEngine&&) = default;
+    DatabaseEngine& operator=(DatabaseEngine&&) = default;
+    ~DatabaseEngine() = default;
 
     /**
      * @brief Возвращает единственный экземпляр DatabaseEngine.

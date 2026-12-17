@@ -1,8 +1,15 @@
 #include "DatabaseEngine.hpp"
+
+#include "BinaryIO.hpp"
 #include "Logger.hpp"
 #include "SQLCommand.hpp"
+
 #include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <ctime>
+#include <format>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -10,19 +17,16 @@
 
 namespace {
 std::string CurrentTimestamp() {
-    std::time_t now = std::time(nullptr);
-    char buf[32];
-    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", std::localtime(&now));
-    return std::string(buf);
+    return std::format("%Y-%m-%d %H:%M:%S", std::chrono::system_clock::now());
 }
 
 std::string NormalizeName(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+    std::ranges::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
         return static_cast<char>(std::toupper(c));
     });
     return s;
 }
-} // namespace
+}  // namespace
 
 DatabaseEngine::DatabaseEngine() {
     Logger::Init("INFO", false);
@@ -57,9 +61,12 @@ bool DatabaseEngine::Login(const std::string& username, const std::string& passw
     return false;
 }
 
-void DatabaseEngine::AddUser(const std::string& username, const std::string& password, bool is_admin) {
+void DatabaseEngine::AddUser(
+    const std::string& username, const std::string& password, bool is_admin) {
     if (!current_user_ || !current_user_->CanManageUsers()) {
-        spdlog::warn("Unauthorized attempt to add user by '{}'", current_user_ ? current_user_->GetUsername() : "none");
+        spdlog::warn(
+            "Unauthorized attempt to add user by '{}'",
+            current_user_ ? current_user_->GetUsername() : "none");
         throw std::runtime_error("Access denied: ADMIN role required to manage users");
     }
     if (is_admin) {
@@ -72,8 +79,9 @@ void DatabaseEngine::AddUser(const std::string& username, const std::string& pas
 
 void DatabaseEngine::ChangeUserRole(const std::string& username, bool make_admin) {
     if (!current_user_ || !current_user_->CanManageUsers()) {
-        spdlog::warn("Unauthorized attempt to change role by '{}'",
-                     current_user_ ? current_user_->GetUsername() : "none");
+        spdlog::warn(
+            "Unauthorized attempt to change role by '{}'",
+            current_user_ ? current_user_->GetUsername() : "none");
         throw std::runtime_error("Access denied: ADMIN role required to change user privileges");
     }
     auto it = users_.find(username);
@@ -93,6 +101,7 @@ std::shared_ptr<User> DatabaseEngine::GetCurrentUser() const noexcept {
 
 std::vector<std::shared_ptr<User>> DatabaseEngine::GetAllUsers() const {
     std::vector<std::shared_ptr<User>> res;
+    res.reserve(res.size() + users_.size());
     for (const auto& kv : users_) {
         res.push_back(kv.second);
     }
@@ -109,8 +118,12 @@ std::string DatabaseEngine::ExecuteSQL(const std::string& sql) {
         auto cmd = SQLParser::Parse(sql);
 
         if (cmd->IsMutating() && !current_user_->CanWrite()) {
-            spdlog::warn("Access denied for ReadOnlyUser '{}' on query: {}", current_user_->GetUsername(), sql);
-            throw std::runtime_error("Access denied: user '" + current_user_->GetUsername() + "' has READ_ONLY privileges");
+            spdlog::warn(
+                "Access denied for ReadOnlyUser '{}' on query: {}", current_user_->GetUsername(),
+                sql);
+            throw std::runtime_error(
+                "Access denied: user '" + current_user_->GetUsername() +
+                "' has READ_ONLY privileges");
         }
 
         TransactionRecord record;
@@ -161,21 +174,21 @@ std::string DatabaseEngine::ExecuteScript(const std::string& filepath) {
 
 void DatabaseEngine::CreateTable(const std::string& name, const std::vector<Column>& columns) {
     std::string key = NormalizeName(name);
-    if (tables_.count(key) > 0) {
+    if (tables_.contains(key)) {
         throw std::runtime_error("Table already exists: " + name);
     }
     tables_[key] = Table(name, columns);
 }
 
 void DatabaseEngine::DropTable(const std::string& name) {
-    std::string key = NormalizeName(name);
+    const std::string key = NormalizeName(name);
     if (tables_.erase(key) == 0) {
         throw std::runtime_error("Table does not exist: " + name);
     }
 }
 
 Table& DatabaseEngine::GetTable(const std::string& name) {
-    std::string key = NormalizeName(name);
+    const std::string key = NormalizeName(name);
     auto it = tables_.find(key);
     if (it == tables_.end()) {
         throw std::runtime_error("Table not found: " + name);
@@ -184,7 +197,7 @@ Table& DatabaseEngine::GetTable(const std::string& name) {
 }
 
 const Table& DatabaseEngine::GetTable(const std::string& name) const {
-    std::string key = NormalizeName(name);
+    const std::string key = NormalizeName(name);
     auto it = tables_.find(key);
     if (it == tables_.end()) {
         throw std::runtime_error("Table not found: " + name);
@@ -193,7 +206,7 @@ const Table& DatabaseEngine::GetTable(const std::string& name) const {
 }
 
 std::vector<std::string> DatabaseEngine::ListTables() const {
-    std::vector<std::string> names;
+    std::vector<std::string> names(tables_.size());
     for (const auto& kv : tables_) {
         names.push_back(kv.second.GetName());
     }
@@ -206,10 +219,8 @@ void DatabaseEngine::SaveBinaryDump(const std::string& filepath) const {
         spdlog::error("Cannot open binary file for writing: {}", filepath);
         throw std::runtime_error("Cannot open binary file for writing: " + filepath);
     }
-    const char magic[4] = {'S', 'S', 'Q', 'L'};
-    out.write(magic, 4);
-    size_t count = tables_.size();
-    out.write(reinterpret_cast<const char*>(&count), sizeof(count));
+    Write(out, "SSQL");
+    Write<std::uint64_t>(out, tables_.size());
     for (const auto& kv : tables_) {
         kv.second.Serialize(out);
     }
@@ -222,24 +233,30 @@ void DatabaseEngine::LoadBinaryDump(const std::string& filepath) {
         spdlog::error("Cannot open binary file for reading: {}", filepath);
         throw std::runtime_error("Cannot open binary file for reading: " + filepath);
     }
-    char magic[4] = {0};
-    in.read(magic, 4);
-    if (std::string(magic, 4) != "SSQL") {
+    std::string magic;
+    Read(in, &magic);
+    if (magic != "SSQL") {
         throw std::runtime_error("Invalid binary database file format");
     }
-    size_t count = 0;
-    in.read(reinterpret_cast<char*>(&count), sizeof(count));
+    std::uint64_t count{};
+    Read<std::uint64_t>(in, &count);
     tables_.clear();
-    for (size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < count; ++i) {
         Table t = Table::Deserialize(in);
         tables_[NormalizeName(t.GetName())] = std::move(t);
     }
     spdlog::info("Database loaded from binary dump: {}", filepath);
 }
 
-void DatabaseEngine::ExportTableCSV(const std::string& table_name, const std::string& filepath) const {
-    GetTable(table_name).ExportToCSV(filepath);
-    spdlog::info("Exported table '{}' to CSV: {}", table_name, filepath);
+void DatabaseEngine::ExportTableCSV(
+    const std::string& table_name, const std::string& filepath) const {
+    if (filepath.ends_with(".csv")) {
+        GetTable(table_name).ExportToCSV(filepath);
+        spdlog::info("Exported table '{}' to CSV: {}", table_name, filepath);
+    } else {
+        GetTable(table_name).ExportToCSV(filepath + ".csv");
+        spdlog::info("Exported table '{}' to CSV: {}", table_name, filepath + ".csv");
+    }
 }
 
 void DatabaseEngine::ImportTableCSV(const std::string& table_name, const std::string& filepath) {
@@ -247,11 +264,16 @@ void DatabaseEngine::ImportTableCSV(const std::string& table_name, const std::st
         throw std::runtime_error("Access denied: READ_ONLY user cannot import CSV");
     }
     std::string key = NormalizeName(table_name);
-    if (tables_.count(key) == 0) {
+    if (!tables_.contains(key)) {
         tables_[key] = Table(table_name, {});
     }
-    tables_[key].ImportFromCSV(filepath);
-    spdlog::info("Imported table '{}' from CSV: {}", table_name, filepath);
+    if (filepath.ends_with(".csv")) {
+        tables_[key].ImportFromCSV(filepath);
+        spdlog::info("Imported table '{}' from CSV: {}", table_name, filepath);
+    } else {
+        tables_[key].ImportFromCSV(filepath + ".csv");
+        spdlog::info("Imported table '{}' from CSV: {}", table_name, filepath + ".csv");
+    }
 }
 
 const MyList<TransactionRecord>& DatabaseEngine::GetHistory() const noexcept {
@@ -267,7 +289,7 @@ bool DatabaseEngine::UndoLastOperation() {
     if (!current_user_->CanWrite()) {
         throw std::runtime_error("Access denied: READ_ONLY user cannot undo operations");
     }
-    size_t idx = history_.Size();
+    std::size_t idx = history_.Size();
     auto it = history_.Cend();
     while (it != history_.Cbegin()) {
         --it;
