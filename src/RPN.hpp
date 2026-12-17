@@ -8,7 +8,7 @@
 /**
  * @brief Тип лексемы в выражении WHERE.
  */
-enum class RPNTokenType {
+enum class RPNTokenType : uint8_t {
     NUMBER,
     STRING,
     IDENTIFIER,

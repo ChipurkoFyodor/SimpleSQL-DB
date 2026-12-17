@@ -6,7 +6,8 @@
 #include <stack>
 #include <stdexcept>
 
-static int GetPrecedence(const std::string& op) noexcept {
+namespace {
+    int GetPrecedence(const std::string& op) noexcept {
     if (op == "OR") {
         return 1;
     }
@@ -27,13 +28,14 @@ static int GetPrecedence(const std::string& op) noexcept {
         return 6;
     }
     return 0;
-}
+    }
+} // namespace
 
 std::vector<RPNToken> RPNEvaluator::Tokenize(const std::string& expr) {
     std::vector<RPNToken> tokens;
     size_t i = 0;
     while (i < expr.size()) {
-        if (std::isspace(static_cast<unsigned char>(expr[i]))) {
+        if (std::isspace(static_cast<unsigned char>(expr[i])) != 0) {
             ++i;
             continue;
         }
@@ -54,15 +56,15 @@ std::vector<RPNToken> RPNEvaluator::Tokenize(const std::string& expr) {
             }
             tokens.push_back({RPNTokenType::STRING, s});
         } else if (
-            std::isdigit(static_cast<unsigned char>(expr[i])) ||
+            std::isdigit(static_cast<unsigned char>(expr[i])) != 0 ||
             (expr[i] == '-' &&
              (tokens.empty() || tokens.back().type == RPNTokenType::OPERATOR ||
               tokens.back().type == RPNTokenType::LPAREN) &&
-             i + 1 < expr.size() && std::isdigit(static_cast<unsigned char>(expr[i + 1])))) {
+             i + 1 < expr.size() && std::isdigit(static_cast<unsigned char>(expr[i + 1])) != 0)) {
             std::string num;
             num += expr[i++];
             while (i < expr.size() &&
-                   (std::isdigit(static_cast<unsigned char>(expr[i])) || expr[i] == '.')) {
+                   (std::isdigit(static_cast<unsigned char>(expr[i])) != 0 || expr[i] == '.')) {
                 num += expr[i++];
             }
             tokens.push_back({RPNTokenType::NUMBER, num});
@@ -79,11 +81,13 @@ std::vector<RPNToken> RPNEvaluator::Tokenize(const std::string& expr) {
         } else {
             std::string id;
             while (i < expr.size() &&
-                   (std::isalnum(static_cast<unsigned char>(expr[i])) || expr[i] == '_')) {
+                   (std::isalnum(static_cast<unsigned char>(expr[i])) != 0 || expr[i] == '_')) {
                 id += expr[i++];
             }
             std::string up = id;
-            std::transform(up.begin(), up.end(), up.begin(), ::toupper);
+            std::ranges::transform(up.begin(), up.end(), up.begin(), [](unsigned char c) {
+                return static_cast<char>(std::toupper(c));
+            });
             if (up == "AND" || up == "OR" || up == "NOT") {
                 tokens.push_back({RPNTokenType::OPERATOR, up});
             } else {
