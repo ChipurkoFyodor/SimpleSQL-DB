@@ -39,7 +39,7 @@ inline void Read(std::istream& in, std::string* s, std::uint64_t max_len = 10'00
         throw std::invalid_argument("Null pointer passed to read");
     }
     std::uint64_t len = 0;
-    Read<uint64_t>(in, &len);
+    Read<std::uint64_t>(in, &len);
     if (len > max_len) {
         throw std::runtime_error("Cannot read over limit. Check serialized file");
     }
@@ -64,7 +64,7 @@ inline void Read(
         throw std::invalid_argument("Null pointer passed to read");
     }
     std::uint64_t len = 0;
-    Read<uint64_t>(in, &len);
+    Read<std::uint64_t>(in, &len);
     if (len > max_len) {
         throw std::runtime_error("Cannot read over limit. Check serialized file");
     }
@@ -82,8 +82,8 @@ inline void Read(
     }
 }
 
-inline void Write(std::ostream& out, const std::vector<uint8_t>& blob) {
-    Write(out, static_cast<uint64_t>(blob.size()));
+inline void Write(std::ostream& out, const std::vector<std::uint8_t>& blob) {
+    Write<std::uint64_t>(out, static_cast<std::uint64_t>(blob.size()));
     std::array<char, 128> buf{};
     for (std::size_t i = 0; i < blob.size(); i += 128) {
         const int block = std::min(128, static_cast<int>(blob.size() - i));
