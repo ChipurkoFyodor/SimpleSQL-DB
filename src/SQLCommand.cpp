@@ -237,32 +237,51 @@ std::string UpdateCommand::Execute(DatabaseEngine& engine) {
     if (!where_clause_.empty()) {
         rpn = RPNEvaluator::ToRPN(RPNEvaluator::Tokenize(where_clause_));
     }
-
+    Table updated_table = table;
     size_t updated_count = 0;
-    auto& rows = table.GetRows();
-    auto it = rows.begin();
-    while (it != rows.end()) {
-        it = std::find_if(it, rows.end(), [&](const Row& r) {
-            return rpn.empty() || RPNEvaluator::Evaluate(rpn, r, table);
-        });
-        if (it != rows.end()) {
+    auto& rows = updated_table.GetRows();
+    for (auto& row : rows) {
+        if (rpn.empty() || RPNEvaluator::Evaluate(rpn, row, updated_table)) {
             for (const auto& assign : assignments_) {
-                int col_idx = table.GetColumnIndex(assign.first);
-                if (col_idx < 0) throw std::runtime_error("Unknown column in UPDATE: " + assign.first);
-                FieldType type = table.GetColumns()[col_idx].type;
+                int col_idx = updated_table.GetColumnIndex(assign.first);
+                if (col_idx < 0) {
+                    throw std::runtime_error("Unknown column in UPDATE: " + assign.first);
+                }
+                FieldType type = updated_table.GetColumns()[col_idx].type;
                 if (type == FieldType::INTEGER) {
-                    it->Fields()[col_idx] = std::make_shared<IntegerField>(std::stoi(assign.second));
+                    size_t pos = 0;
+                    int val = std::stoi(assign.second, &pos);
+                    if (pos != assign.second.size()) {
+                        throw std::invalid_argument("Invalid integer in UPDATE: " + assign.second);
+                    }
+                    row.Fields()[col_idx] = std::make_shared<IntegerField>(val);
                 } else if (type == FieldType::STRING) {
-                    it->Fields()[col_idx] = std::make_shared<StringField>(assign.second);
+                    row.Fields()[col_idx] = std::make_shared<StringField>(assign.second);
                 } else {
-                    it->Fields()[col_idx] = std::make_shared<BlobField>(assign.second);
+                    row.Fields()[col_idx] = std::make_shared<BlobField>(assign.second);
                 }
             }
             ++updated_count;
-            ++it;
         }
     }
-    table.RebuildUniqueKeys();
+
+    for (size_t col_idx = 0; col_idx < updated_table.GetColumns().size(); ++col_idx) {
+        const auto& col = updated_table.GetColumns()[col_idx];
+        if (!col.is_unique) {
+            continue;
+        }
+        std::set<std::string> seen;
+        for (const auto& row : rows) {
+            const std::string val_str = row.Fields()[col_idx]->ToString();
+            if (!seen.insert(val_str).second) {
+                throw std::runtime_error(
+                    "UNIQUE constraint failed on UPDATE: " + col.name + " = " + val_str);
+            }
+        }
+    }
+
+    updated_table.RebuildUniqueKeys();
+    table = std::move(updated_table);
     return std::to_string(updated_count) + " row(s) updated.";
 }
 
