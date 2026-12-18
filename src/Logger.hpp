@@ -21,7 +21,9 @@ public:
      * @return true, если уровень поддерживается.
      */
     [[nodiscard]] static bool IsValidLevel(std::string level_str) {
-        std::transform(level_str.begin(), level_str.end(), level_str.begin(), ::toupper);
+        std::ranges::transform(level_str.begin(), level_str.end(), level_str.begin(), [](unsigned char c) {
+            return static_cast<char>(std::toupper(c));
+        });
         return level_str == "DEBUG" || level_str == "INFO" ||
                level_str == "WARNING" || level_str == "WARN" || level_str == "ERROR";
     }
@@ -71,7 +73,9 @@ public:
      * @throws std::invalid_argument Если передан неизвестный уровень.
      */
     static void SetLevel(std::string level_str) {
-        std::transform(level_str.begin(), level_str.end(), level_str.begin(), ::toupper);
+        std::ranges::transform(level_str.begin(), level_str.end(), level_str.begin(), [](unsigned char c) {
+            return static_cast<char>(std::toupper(c));
+        });
         if (level_str == "DEBUG") {
             spdlog::set_level(spdlog::level::debug);
         } else if (level_str == "WARNING" || level_str == "WARN") {
