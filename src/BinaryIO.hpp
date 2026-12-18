@@ -26,7 +26,7 @@ void Read(std::istream& in, T* value) {
 }
 
 template <typename T>
-requires std::is_trivially_copyable_v<T>
+requires std::is_trivially_copyable_v<T> && (!std::is_array_v<T>)
 void Write(std::ostream& out, const T& value) {
     auto buf = std::bit_cast<std::array<char, sizeof(T)>>(value);
     if (!out.write(buf.data(), static_cast<std::streamsize>(buf.size()))) {

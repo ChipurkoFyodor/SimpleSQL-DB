@@ -17,7 +17,9 @@
 
 namespace {
 std::string CurrentTimestamp() {
-    return std::format("%Y-%m-%d %H:%M:%S", std::chrono::system_clock::now());
+    return std::format(
+        "{:%Y-%m-%d %H:%M:%S}",
+        std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
 }
 
 std::string NormalizeName(std::string s) {
@@ -206,7 +208,8 @@ const Table& DatabaseEngine::GetTable(const std::string& name) const {
 }
 
 std::vector<std::string> DatabaseEngine::ListTables() const {
-    std::vector<std::string> names(tables_.size());
+    std::vector<std::string> names;
+    names.reserve(tables_.size());
     for (const auto& kv : tables_) {
         names.push_back(kv.second.GetName());
     }
@@ -219,7 +222,7 @@ void DatabaseEngine::SaveBinaryDump(const std::string& filepath) const {
         spdlog::error("Cannot open binary file for writing: {}", filepath);
         throw std::runtime_error("Cannot open binary file for writing: " + filepath);
     }
-    Write(out, "SSQL");
+    Write(out, std::string("SSQL"));
     Write<std::uint64_t>(out, tables_.size());
     for (const auto& kv : tables_) {
         kv.second.Serialize(out);
