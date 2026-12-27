@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
+#include "Database.hpp"
 #include "DatabaseEngine.hpp"
 #include "Menu.hpp"
 #include "MyList.hpp"
@@ -13,14 +14,14 @@
 TEST(MyListTest, PushPopAndAccess) {
     MyList<int> list;
     EXPECT_TRUE(list.Empty());
-    EXPECT_EQ(list.Size(), 0u);
+    EXPECT_EQ(list.Size(), 0U);
 
     list.PushBack(10);
     list.PushBack(20);
     list.PushFront(5);
 
     EXPECT_FALSE(list.Empty());
-    EXPECT_EQ(list.Size(), 3u);
+    EXPECT_EQ(list.Size(), 3U);
     EXPECT_EQ(list.Front(), 5);
     EXPECT_EQ(list.Back(), 20);
     EXPECT_EQ(list.Get(0), 5);
@@ -30,7 +31,7 @@ TEST(MyListTest, PushPopAndAccess) {
     list.PopFront();
     EXPECT_EQ(list.Get(0), 10);
     list.PopBack();
-    EXPECT_EQ(list.Size(), 1u);
+    EXPECT_EQ(list.Size(), 1U);
     EXPECT_EQ(list.Get(0), 10);
 }
 
@@ -61,16 +62,16 @@ TEST(MyListTest, FindContainsRemoveAndConstIterators) {
         EXPECT_FALSE(item.empty());
         ++count;
     }
-    EXPECT_EQ(count, 4u);
+    EXPECT_EQ(count, 4U);
 
     // Удаление по значению и индексу
     EXPECT_TRUE(list.Remove("INSERT"));
     EXPECT_FALSE(list.Remove("NON_EXISTENT"));
-    EXPECT_EQ(list.Size(), 3u);
+    EXPECT_EQ(list.Size(), 3U);
     EXPECT_EQ(list.Get(1), "SELECT");
 
     list.RemoveAt(1);
-    EXPECT_EQ(list.Size(), 2u);
+    EXPECT_EQ(list.Size(), 2U);
     EXPECT_EQ(list.Get(1), "DELETE");
 }
 
@@ -89,26 +90,26 @@ TEST(MyListTest, CopyMoveAndErrorHandling) {
     orig.PushBack(2);
 
     MyList<int> copied(orig);
-    EXPECT_EQ(copied.Size(), 2u);
+    EXPECT_EQ(copied.Size(), 2U);
     EXPECT_EQ(copied.Get(1), 2);
 
     MyList<int> moved(std::move(copied));
-    EXPECT_EQ(moved.Size(), 2u);
+    EXPECT_EQ(moved.Size(), 2U);
     EXPECT_TRUE(copied.Empty());
 }
 
 // 2. Тестирование парсера SQL, ОПЗ (WHERE), UPDATE/DELETE и агрегатных функций
 TEST(SQLAndRPNTest, CreateInsertSelectWhereOrderAndAggregates) {
-    auto& db = DatabaseEngine::GetInstance();
-    db.Reset();
+    DatabaseEngine engine;
+    Database db;
 
-    db.ExecuteSQL("CREATE TABLE employees (id INT UNIQUE, name TEXT, salary INT, dept TEXT);");
-    db.ExecuteSQL("INSERT INTO employees VALUES (1, 'Alice', 1200, 'IT');");
-    db.ExecuteSQL("INSERT INTO employees VALUES (2, 'Bob', 800, 'HR');");
-    db.ExecuteSQL("INSERT INTO employees VALUES (3, 'Charlie', 1500, 'IT');");
+    engine.ExecuteSQL(db, "CREATE TABLE employees (id INT UNIQUE, name TEXT, salary INT, dept TEXT);");
+    engine.ExecuteSQL(db, "INSERT INTO employees VALUES (1, 'Alice', 1200, 'IT');");
+    engine.ExecuteSQL(db, "INSERT INTO employees VALUES (2, 'Bob', 800, 'HR');");
+    engine.ExecuteSQL(db, "INSERT INTO employees VALUES (3, 'Charlie', 1500, 'IT');");
 
     // Проверка ОПЗ с арифметикой и логикой: (salary + 200 > 1300) AND dept = 'IT'
-    std::string res = db.ExecuteSQL(
+    std::string res = engine.ExecuteSQL(db, 
         "SELECT name, salary FROM employees WHERE (salary + 200 > 1300) AND dept = 'IT' ORDER BY salary DESC;");
     EXPECT_NE(res.find("Charlie"), std::string::npos);
     EXPECT_NE(res.find("Alice"), std::string::npos);
@@ -116,7 +117,7 @@ TEST(SQLAndRPNTest, CreateInsertSelectWhereOrderAndAggregates) {
     EXPECT_LT(res.find("Charlie"), res.find("Alice"));
 
     // Проверка агрегатных функций COUNT, SUM, AVG, MIN, MAX
-    std::string agg = db.ExecuteSQL(
+    std::string agg = engine.ExecuteSQL(db,
         "SELECT COUNT(*), SUM(salary), AVG(salary), MIN(salary), MAX(salary) FROM employees;");
     EXPECT_NE(agg.find("COUNT(*) = 3"), std::string::npos);
     EXPECT_NE(agg.find("SUM(salary) = 3500"), std::string::npos);
@@ -125,79 +126,79 @@ TEST(SQLAndRPNTest, CreateInsertSelectWhereOrderAndAggregates) {
 }
 
 TEST(SQLAndRPNTest, UpdateDeleteAndBlobField) {
-    auto& db = DatabaseEngine::GetInstance();
-    db.Reset();
+    DatabaseEngine engine;
+    Database db;
 
-    db.ExecuteSQL("CREATE TABLE files (id INT UNIQUE, meta BLOB, size INT);");
-    db.ExecuteSQL("INSERT INTO files VALUES (1, 'avatar.png', 512);");
-    db.ExecuteSQL("INSERT INTO files VALUES (2, 'doc.pdf', 2048);");
+    engine.ExecuteSQL(db, "CREATE TABLE files (id INT UNIQUE, meta BLOB, size INT);");
+    engine.ExecuteSQL(db, "INSERT INTO files VALUES (1, 'avatar.png', 512);");
+    engine.ExecuteSQL(db, "INSERT INTO files VALUES (2, 'doc.pdf', 2048);");
 
-    std::string upd = db.ExecuteSQL("UPDATE files SET size = 1024 WHERE id = 1;");
+    std::string upd = engine.ExecuteSQL(db, "UPDATE files SET size = 1024 WHERE id = 1;");
     EXPECT_NE(upd.find("1 row(s) updated"), std::string::npos);
 
-    std::string sel = db.ExecuteSQL("SELECT * FROM files WHERE NOT (size > 1500);");
+    std::string sel = engine.ExecuteSQL(db, "SELECT * FROM files WHERE NOT (size > 1500);");
     EXPECT_NE(sel.find("avatar.png"), std::string::npos);
     EXPECT_EQ(sel.find("doc.pdf"), std::string::npos);
 
-    std::string del = db.ExecuteSQL("DELETE FROM files WHERE id = 2;");
+    std::string del = engine.ExecuteSQL(db, "DELETE FROM files WHERE id = 2;");
     EXPECT_NE(del.find("1 row(s) deleted"), std::string::npos);
-    EXPECT_EQ(db.GetTable("files").GetRowCount(), 1u);
+    EXPECT_EQ(db.GetTable("files").GetRowCount(), 1U);
 }
 
 TEST(SQLAndRPNTest, ErrorHandlingAndConstraints) {
-    auto& db = DatabaseEngine::GetInstance();
-    db.Reset();
+    DatabaseEngine engine;
+    Database db;
 
-    db.ExecuteSQL("CREATE TABLE users (id INT UNIQUE, name TEXT);");
-    db.ExecuteSQL("INSERT INTO users VALUES (1, 'Alice');");
-    db.ExecuteSQL("INSERT INTO users VALUES (2, 'Bob');");
+    engine.ExecuteSQL(db, "CREATE TABLE users (id INT UNIQUE, name TEXT);");
+    engine.ExecuteSQL(db, "INSERT INTO users VALUES (1, 'Alice');");
+    engine.ExecuteSQL(db, "INSERT INTO users VALUES (2, 'Bob');");
 
     // Ошибки парсера
-    EXPECT_THROW(db.ExecuteSQL(""), std::invalid_argument);
-    EXPECT_THROW(db.ExecuteSQL("UNKNOWN COMMAND foo;"), std::invalid_argument);
-    EXPECT_THROW(db.ExecuteSQL("SELECT * users;"), std::invalid_argument);
+    EXPECT_THROW(engine.ExecuteSQL(db, ""), std::invalid_argument);
+    EXPECT_THROW(engine.ExecuteSQL(db, "UNKNOWN COMMAND foo;"), std::invalid_argument);
+    EXPECT_THROW(engine.ExecuteSQL(db, "SELECT * users;"), std::invalid_argument);
 
     // Ошибки типов, UNIQUE и схемы
-    EXPECT_THROW(db.ExecuteSQL("INSERT INTO users VALUES ('not_int', 'Eve');"), std::invalid_argument);
-    EXPECT_THROW(db.ExecuteSQL("INSERT INTO users VALUES (1, 'Duplicate');"), std::runtime_error);
-    EXPECT_THROW(db.ExecuteSQL("UPDATE users SET id = 1 WHERE id = 2;"), std::runtime_error);
-    EXPECT_THROW(db.ExecuteSQL("SELECT * FROM missing_table;"), std::runtime_error);
-    EXPECT_THROW(db.ExecuteSQL("SELECT missing_col FROM users;"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "INSERT INTO users VALUES ('not_int', 'Eve');"), std::invalid_argument);
+    EXPECT_THROW(engine.ExecuteSQL(db, "INSERT INTO users VALUES (1, 'Duplicate');"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "UPDATE users SET id = 1 WHERE id = 2;"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "SELECT * FROM missing_table;"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "SELECT missing_col FROM users;"), std::runtime_error);
 
     // Ошибки в ОПЗ (WHERE)
-    EXPECT_THROW(db.ExecuteSQL("SELECT * FROM users WHERE (id = 1;"), std::runtime_error);
-    EXPECT_THROW(db.ExecuteSQL("SELECT * FROM users WHERE 10 / 0 = 1;"), std::runtime_error);
-    EXPECT_THROW(db.ExecuteSQL("SELECT * FROM users WHERE bad_col = 1;"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "SELECT * FROM users WHERE (id = 1;"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "SELECT * FROM users WHERE 10 / 0 = 1;"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "SELECT * FROM users WHERE bad_col = 1;"), std::runtime_error);
 }
 
 // 3. Тестирование сериализации (CSV, Бинарный дамп), скриптов и отката (Undo)
 TEST(PersistenceAndUndoTest, BinaryAndCSVSerializationScriptAndUndo) {
-    auto& db = DatabaseEngine::GetInstance();
-    db.Reset();
+    DatabaseEngine engine;
+    Database db;
 
-    db.ExecuteSQL("CREATE TABLE products (id INT UNIQUE, title TEXT, price INT);");
-    db.ExecuteSQL("INSERT INTO products VALUES (10, 'Laptop', 1000);");
-    db.ExecuteSQL("INSERT INTO products VALUES (20, 'Mouse', 50);");
+    engine.ExecuteSQL(db, "CREATE TABLE products (id INT UNIQUE, title TEXT, price INT);");
+    engine.ExecuteSQL(db, "INSERT INTO products VALUES (10, 'Laptop', 1000);");
+    engine.ExecuteSQL(db, "INSERT INTO products VALUES (20, 'Mouse', 50);");
 
     // Экспорт и импорт CSV
     const std::string csv_file = "test_products.csv";
     db.ExportTableCSV("products", csv_file);
-    db.ExecuteSQL("DROP TABLE products;");
-    EXPECT_EQ(db.ListTables().size(), 0u);
+    engine.ExecuteSQL(db, "DROP TABLE products;");
+    EXPECT_EQ(db.ListTables().size(), 0U);
 
     db.ImportTableCSV("products", csv_file);
-    EXPECT_EQ(db.GetTable("products").GetRowCount(), 2u);
+    EXPECT_EQ(db.GetTable("products").GetRowCount(), 2U);
     std::remove(csv_file.c_str());
 
     // Проверка Undo через MyList
-    db.ExecuteSQL("DELETE FROM products WHERE id = 20;");
-    EXPECT_EQ(db.GetTable("products").GetRowCount(), 1u);
-    EXPECT_TRUE(db.UndoLastOperation());
-    EXPECT_EQ(db.GetTable("products").GetRowCount(), 2u);
+    engine.ExecuteSQL(db, "DELETE FROM products WHERE id = 20;");
+    EXPECT_EQ(db.GetTable("products").GetRowCount(), 1U);
+    EXPECT_TRUE(engine.UndoLastOperation(db));
+    EXPECT_EQ(db.GetTable("products").GetRowCount(), 2U);
 
     // Откат до конца
-    while (db.UndoLastOperation()) {}
-    EXPECT_FALSE(db.UndoLastOperation());
+    while (engine.UndoLastOperation(db)) {}
+    EXPECT_FALSE(engine.UndoLastOperation(db));
 
     // Пакетный .sql скрипт
     const std::string script_file = "test_script.sql";
@@ -207,21 +208,20 @@ TEST(PersistenceAndUndoTest, BinaryAndCSVSerializationScriptAndUndo) {
             << "CREATE TABLE logs (id INT UNIQUE, msg TEXT);\n"
             << "INSERT INTO logs VALUES (1, 'boot');\n";
     }
-    EXPECT_NO_THROW(db.ExecuteScript(script_file));
-    EXPECT_EQ(db.GetTable("logs").GetRowCount(), 1u);
+    EXPECT_NO_THROW(engine.ExecuteScript(db, script_file));
+    EXPECT_EQ(db.GetTable("logs").GetRowCount(), 1U);
     std::remove(script_file.c_str());
-    EXPECT_THROW(db.ExecuteScript("missing_script_123.sql"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteScript(db, "missing_script_123.sql"), std::runtime_error);
 
     // Сохранение и загрузка бинарного дампа .bin_db
     const std::string bin_file = "test_dump.bin_db";
     db.SaveBinaryDump(bin_file);
 
-    db.Reset();
-    EXPECT_EQ(db.ListTables().size(), 0u);
+    Database copy_db;
 
-    db.LoadBinaryDump(bin_file);
-    ASSERT_EQ(db.ListTables().size(), 1u);
-    EXPECT_EQ(db.GetTable("logs").GetRowCount(), 1u);
+    copy_db.LoadBinaryDump(bin_file);
+    ASSERT_EQ(copy_db.ListTables().size(), 1U);
+    EXPECT_EQ(copy_db.GetTable("logs").GetRowCount(), 1U);
     std::remove(bin_file.c_str());
 
     // Повреждённый бинарный файл
@@ -236,36 +236,36 @@ TEST(PersistenceAndUndoTest, BinaryAndCSVSerializationScriptAndUndo) {
 
 // 4. Тестирование разграничения прав доступа (RBAC: ReadOnlyUser vs AdminUser)
 TEST(RBACTest, ReadOnlyUserCannotModifyDataAndPasswordPreserved) {
-    auto& db = DatabaseEngine::GetInstance();
-    db.Reset();
+    DatabaseEngine engine;
+    Database db;
 
-    db.ExecuteSQL("CREATE TABLE secrets (id INT UNIQUE, info TEXT);");
-    db.ExecuteSQL("INSERT INTO secrets VALUES (1, 'TopSecret');");
+    engine.ExecuteSQL(db, "CREATE TABLE secrets (id INT UNIQUE, info TEXT);");
+    engine.ExecuteSQL(db, "INSERT INTO secrets VALUES (1, 'TopSecret');");
 
     // Создаём пользователя с кастомным паролем и проверяем смену роли без сброса пароля
-    db.AddUser("alice", "my_secret_pw", false);
-    ASSERT_TRUE(db.Login("alice", "my_secret_pw"));
-    EXPECT_EQ(db.GetCurrentUser()->GetRole(), "READ_ONLY");
+    engine.AddUser("alice", "my_secret_pw", false);
+    ASSERT_TRUE(engine.Login("alice", "my_secret_pw"));
+    EXPECT_EQ(engine.GetCurrentUser()->GetRole(), "READ_ONLY");
 
     // Чтение (SELECT) разрешено
     EXPECT_NO_THROW({
-        std::string res = db.ExecuteSQL("SELECT * FROM secrets;");
+        std::string res = engine.ExecuteSQL(db, "SELECT * FROM secrets;");
         EXPECT_NE(res.find("TopSecret"), std::string::npos);
     });
 
     // Модификация и администрирование запрещены
-    EXPECT_THROW(db.ExecuteSQL("INSERT INTO secrets VALUES (2, 'Hack');"), std::runtime_error);
-    EXPECT_THROW(db.ExecuteSQL("UPDATE secrets SET info = 'None' WHERE id = 1;"), std::runtime_error);
-    EXPECT_THROW(db.ExecuteSQL("DELETE FROM secrets WHERE id = 1;"), std::runtime_error);
-    EXPECT_THROW(db.ExecuteSQL("DROP TABLE secrets;"), std::runtime_error);
-    EXPECT_THROW(db.UndoLastOperation(), std::runtime_error);
-    EXPECT_THROW(db.AddUser("bob", "123", false), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "INSERT INTO secrets VALUES (2, 'Hack');"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "UPDATE secrets SET info = 'None' WHERE id = 1;"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "DELETE FROM secrets WHERE id = 1;"), std::runtime_error);
+    EXPECT_THROW(engine.ExecuteSQL(db, "DROP TABLE secrets;"), std::runtime_error);
+    EXPECT_THROW(engine.UndoLastOperation(db), std::runtime_error);
+    EXPECT_THROW(engine.AddUser("bob", "123", false), std::runtime_error);
 
     // Админ повышает права alice — её пароль должен остаться 'my_secret_pw'
-    ASSERT_TRUE(db.Login("admin", "1234"));
-    db.ChangeUserRole("alice", true);
-    ASSERT_TRUE(db.Login("alice", "my_secret_pw"));
-    EXPECT_EQ(db.GetCurrentUser()->GetRole(), "ADMIN");
+    ASSERT_TRUE(engine.Login("admin", "1234"));
+    engine.ChangeUserRole("alice", true);
+    ASSERT_TRUE(engine.Login("alice", "my_secret_pw"));
+    EXPECT_EQ(engine.GetCurrentUser()->GetRole(), "ADMIN");
 }
 
 // 5. Тестирование парсинга и валидации аргументов CLI

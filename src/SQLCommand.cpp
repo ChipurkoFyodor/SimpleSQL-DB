@@ -1,10 +1,8 @@
 #include "SQLCommand.hpp"
-#include "DatabaseEngine.hpp"
 #include "Logger.hpp"
 #include "RPN.hpp"
 #include <algorithm>
 #include <iomanip>
-#include <limits>
 #include <sstream>
 #include <stdexcept>
 
@@ -74,8 +72,8 @@ std::vector<std::string> SplitCommaOutsideQuotes(const std::string& s) {
 CreateTableCommand::CreateTableCommand(const std::string& table_name, const std::vector<Column>& columns)
     : table_name_(table_name), columns_(columns) {}
 
-std::string CreateTableCommand::Execute(DatabaseEngine& engine) {
-    engine.CreateTable(table_name_, columns_);
+std::string CreateTableCommand::Execute(Database& db) {
+    db.CreateTable(table_name_, columns_);
     return "Table '" + table_name_ + "' created successfully.";
 }
 
@@ -83,8 +81,8 @@ std::string CreateTableCommand::Execute(DatabaseEngine& engine) {
 DropTableCommand::DropTableCommand(const std::string& table_name)
     : table_name_(table_name) {}
 
-std::string DropTableCommand::Execute(DatabaseEngine& engine) {
-    engine.DropTable(table_name_);
+std::string DropTableCommand::Execute(Database& db) {
+    db.DropTable(table_name_);
     return "Table '" + table_name_ + "' dropped successfully.";
 }
 
@@ -92,8 +90,8 @@ std::string DropTableCommand::Execute(DatabaseEngine& engine) {
 InsertCommand::InsertCommand(const std::string& table_name, const std::vector<std::string>& values)
     : table_name_(table_name), values_(values) {}
 
-std::string InsertCommand::Execute(DatabaseEngine& engine) {
-    Table& table = engine.GetTable(table_name_);
+std::string InsertCommand::Execute(Database& db) {
+    Table& table = db.GetTable(table_name_);
     table.InsertRow(values_);
     return "1 row inserted into '" + table_name_ + "'.";
 }
@@ -112,8 +110,8 @@ SelectCommand::SelectCommand(const std::string& table_name,
       order_by_column_(order_by_column),
       order_ascending_(order_ascending) {}
 
-std::string SelectCommand::Execute(DatabaseEngine& engine) {
-    const Table& table = engine.GetTable(table_name_);
+std::string SelectCommand::Execute(Database& db) {
+    const Table& table = db.GetTable(table_name_);
     std::vector<RPNToken> rpn;
     if (!where_clause_.empty()) {
         rpn = RPNEvaluator::ToRPN(RPNEvaluator::Tokenize(where_clause_));
@@ -231,8 +229,8 @@ UpdateCommand::UpdateCommand(const std::string& table_name,
                              const std::string& where_clause)
     : table_name_(table_name), assignments_(assignments), where_clause_(where_clause) {}
 
-std::string UpdateCommand::Execute(DatabaseEngine& engine) {
-    Table& table = engine.GetTable(table_name_);
+std::string UpdateCommand::Execute(Database& db) {
+    Table& table = db.GetTable(table_name_);
     std::vector<RPNToken> rpn;
     if (!where_clause_.empty()) {
         rpn = RPNEvaluator::ToRPN(RPNEvaluator::Tokenize(where_clause_));
@@ -289,8 +287,8 @@ std::string UpdateCommand::Execute(DatabaseEngine& engine) {
 DeleteCommand::DeleteCommand(const std::string& table_name, const std::string& where_clause)
     : table_name_(table_name), where_clause_(where_clause) {}
 
-std::string DeleteCommand::Execute(DatabaseEngine& engine) {
-    Table& table = engine.GetTable(table_name_);
+std::string DeleteCommand::Execute(Database& db) {
+    Table& table = db.GetTable(table_name_);
     std::vector<RPNToken> rpn;
     if (!where_clause_.empty()) {
         rpn = RPNEvaluator::ToRPN(RPNEvaluator::Tokenize(where_clause_));

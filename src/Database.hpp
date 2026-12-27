@@ -41,6 +41,7 @@ class Database {
     [[nodiscard]] Table& GetTable(const std::string& name);
     [[nodiscard]] const Table& GetTable(const std::string& name) const;
     [[nodiscard]] std::vector<std::string> ListTables() const;
+    [[nodiscard]] std::map<std::string, Table>& GetTables();
 
     // --- Импорт / Экспорт и Бинарная сериализация ---
     void SaveBinaryDump(const std::string& filepath) const;
@@ -49,7 +50,7 @@ class Database {
     void ImportTableCSV(const std::string& table_name, const std::string& filepath);
 
     // --- Журнал операций и Undo (через MyList) ---
-    [[nodiscard]] const MyList<TransactionRecord>& GetHistory() const noexcept;
+    [[nodiscard]] MyList<TransactionRecord>& GetHistory() noexcept;
     void ClearHistory();
     bool UndoLastOperation();
 };

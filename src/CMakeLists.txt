@@ -4,6 +4,7 @@ set(CORE_SOURCES
     Table.cpp
     RPN.cpp
     SQLCommand.cpp
+    Database.cpp
     DatabaseEngine.cpp
     Menu.cpp
 )
@@ -16,6 +17,7 @@ set(CORE_HEADERS
     Table.hpp
     RPN.hpp
     SQLCommand.hpp
+    Database.hpp
     DatabaseEngine.hpp
     Menu.hpp
     BinaryIO.hpp

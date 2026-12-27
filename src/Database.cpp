@@ -61,6 +61,10 @@ std::vector<std::string> Database::ListTables() const {
     return names;
 }
 
+std::map<std::string, Table>& Database::GetTables() {
+    return tables_;
+}
+
 void Database::SaveBinaryDump(const std::string& filepath) const {
     std::ofstream out(filepath, std::ios::binary);
     if (!out.is_open()) {
@@ -121,7 +125,7 @@ void Database::ImportTableCSV(const std::string& table_name, const std::string& 
     }
 }
 
-const MyList<TransactionRecord>& Database::GetHistory() const noexcept {
+MyList<TransactionRecord>& Database::GetHistory() noexcept {
     return history_;
 }
 

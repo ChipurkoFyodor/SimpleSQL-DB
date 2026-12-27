@@ -2,13 +2,12 @@
 #define SQLCOMMAND_HPP_SRC
 
 #include "Table.hpp"
+#include "Database.hpp"
 #include <memory>
 #include <set>
 #include <string>
 #include <utility>
 #include <vector>
-
-class DatabaseEngine;
 
 /**
  * @brief Базовый абстрактный класс SQL-команды (паттерн Command).
@@ -24,10 +23,10 @@ public:
 
     /**
      * @brief Выполняет команду над ядром базы данных.
-     * @param engine Ссылка на ядро БД.
+     * @param db Ссылка на БД.
      * @return Текстовый результат выполнения команды.
      */
-    virtual std::string Execute(DatabaseEngine& engine) = 0;
+    virtual std::string Execute(Database& db) = 0;
 
     /**
      * @brief Показывает, требует ли команда прав на запись (модификацию).
@@ -58,7 +57,7 @@ private:
 
 public:
     CreateTableCommand(const std::string& table_name, const std::vector<Column>& columns);
-    std::string Execute(DatabaseEngine& engine) override;
+    std::string Execute(Database& db) override;
 };
 
 /**
@@ -70,7 +69,7 @@ private:
 
 public:
     explicit DropTableCommand(const std::string& table_name);
-    std::string Execute(DatabaseEngine& engine) override;
+    std::string Execute(Database& db) override;
 };
 
 /**
@@ -83,7 +82,7 @@ private:
 
 public:
     InsertCommand(const std::string& table_name, const std::vector<std::string>& values);
-    std::string Execute(DatabaseEngine& engine) override;
+    std::string Execute(Database& db) override;
     [[nodiscard]] bool IsMutating() const noexcept override { return true; }
 };
 
@@ -114,7 +113,7 @@ public:
                   const std::string& where_clause,
                   const std::string& order_by_column,
                   bool order_ascending = true);
-    std::string Execute(DatabaseEngine& engine) override;
+    std::string Execute(Database& db) override;
     [[nodiscard]] bool IsMutating() const noexcept override { return false; }
 };
 
@@ -131,7 +130,7 @@ public:
     UpdateCommand(const std::string& table_name,
                   const std::vector<std::pair<std::string, std::string>>& assignments,
                   const std::string& where_clause);
-    std::string Execute(DatabaseEngine& engine) override;
+    std::string Execute(Database& db) override;
     [[nodiscard]] bool IsMutating() const noexcept override { return true; }
 };
 
@@ -145,7 +144,7 @@ private:
 
 public:
     DeleteCommand(const std::string& table_name, const std::string& where_clause);
-    std::string Execute(DatabaseEngine& engine) override;
+    std::string Execute(Database& db) override;
     [[nodiscard]] bool IsMutating() const noexcept override { return true; }
 };
 

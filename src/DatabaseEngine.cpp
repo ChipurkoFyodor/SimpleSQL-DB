@@ -1,14 +1,11 @@
 #include "DatabaseEngine.hpp"
 
-#include "BinaryIO.hpp"
+#include "Database.hpp"
 #include "Logger.hpp"
 #include "SQLCommand.hpp"
 
 #include <algorithm>
 #include <chrono>
-#include <cstddef>
-#include <cstdint>
-#include <ctime>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -32,19 +29,6 @@ std::string NormalizeName(std::string s) {
 
 DatabaseEngine::DatabaseEngine() {
     Logger::Init("INFO", false);
-    Reset();
-}
-
-DatabaseEngine& DatabaseEngine::GetInstance() {
-    static DatabaseEngine instance;
-    return instance;
-}
-
-void DatabaseEngine::Reset() {
-    tables_.clear();
-    users_.clear();
-    history_.Clear();
-
     auto admin = std::make_shared<AdminUser>("admin", "1234");
     auto guest = std::make_shared<ReadOnlyUser>("guest", "guest");
     users_["admin"] = admin;
@@ -110,7 +94,7 @@ std::vector<std::shared_ptr<User>> DatabaseEngine::GetAllUsers() const {
     return res;
 }
 
-std::string DatabaseEngine::ExecuteSQL(const std::string& sql) {
+std::string DatabaseEngine::ExecuteSQL(Database& db, const std::string& sql) {
     if (!current_user_) {
         spdlog::warn("Attempt to Execute SQL without active user session");
         throw std::runtime_error("Authentication required");
@@ -134,11 +118,11 @@ std::string DatabaseEngine::ExecuteSQL(const std::string& sql) {
         record.query = sql;
         record.is_mutating = cmd->IsMutating();
         if (cmd->IsMutating()) {
-            record.snapshot_before = tables_;
+            record.snapshot_before = db.GetTables();
         }
 
-        std::string output = cmd->Execute(*this);
-        history_.PushBack(record);
+        std::string output = cmd->Execute(db);
+        db.GetHistory().PushBack(record);
         spdlog::info("Executed SQL by '{}': {}", current_user_->GetUsername(), sql);
         return output;
     } catch (const std::exception& ex) {
@@ -147,7 +131,7 @@ std::string DatabaseEngine::ExecuteSQL(const std::string& sql) {
     }
 }
 
-std::string DatabaseEngine::ExecuteScript(const std::string& filepath) {
+std::string DatabaseEngine::ExecuteScript(Database& db, const std::string& filepath) {
     std::ifstream in(filepath);
     if (!in.is_open()) {
         spdlog::error("Failed to open SQL script file: {}", filepath);
@@ -164,145 +148,80 @@ std::string DatabaseEngine::ExecuteScript(const std::string& filepath) {
         }
         accumulated += " " + line;
         if (line.find(';') != std::string::npos) {
-            total_output << ExecuteSQL(accumulated) << "\n";
+            total_output << ExecuteSQL(db, accumulated) << "\n";
             accumulated.clear();
         }
     }
     if (!accumulated.empty() && accumulated.find_first_not_of(" \t\r\n") != std::string::npos) {
-        total_output << ExecuteSQL(accumulated) << "\n";
+        total_output << ExecuteSQL(db, accumulated) << "\n";
     }
     return total_output.str();
 }
 
-void DatabaseEngine::CreateTable(const std::string& name, const std::vector<Column>& columns) {
-    std::string key = NormalizeName(name);
-    if (tables_.contains(key)) {
-        throw std::runtime_error("Table already exists: " + name);
+void DatabaseEngine::CreateTable(Database& db, const std::string& name, const std::vector<Column>& columns) {
+    if (!current_user_->CanWrite()) {
+        throw std::runtime_error("Access denied: READ_ONLY user cannot create tables");
     }
-    tables_[key] = Table(name, columns);
+    db.CreateTable(name, columns);
 }
 
-void DatabaseEngine::DropTable(const std::string& name) {
-    const std::string key = NormalizeName(name);
-    if (tables_.erase(key) == 0) {
-        throw std::runtime_error("Table does not exist: " + name);
+void DatabaseEngine::DropTable(Database& db, const std::string& name) {
+    if (!current_user_->CanWrite()) {
+        throw std::runtime_error("Access denied: READ_ONLY user cannot drop tables");
     }
+    db.DropTable(name);
 }
 
-Table& DatabaseEngine::GetTable(const std::string& name) {
-    const std::string key = NormalizeName(name);
-    auto it = tables_.find(key);
-    if (it == tables_.end()) {
-        throw std::runtime_error("Table not found: " + name);
-    }
-    return it->second;
+Table& DatabaseEngine::GetTable(Database& db, const std::string& name) {
+    return db.GetTable(name);
 }
 
-const Table& DatabaseEngine::GetTable(const std::string& name) const {
-    const std::string key = NormalizeName(name);
-    auto it = tables_.find(key);
-    if (it == tables_.end()) {
-        throw std::runtime_error("Table not found: " + name);
-    }
-    return it->second;
+const Table& DatabaseEngine::GetTable(const Database& db, const std::string& name) const {
+    return db.GetTable(name);
 }
 
-std::vector<std::string> DatabaseEngine::ListTables() const {
-    std::vector<std::string> names;
-    names.reserve(tables_.size());
-    for (const auto& kv : tables_) {
-        names.push_back(kv.second.GetName());
-    }
-    return names;
+std::vector<std::string> DatabaseEngine::ListTables(const Database& db) const {
+    return db.ListTables();
 }
 
-void DatabaseEngine::SaveBinaryDump(const std::string& filepath) const {
-    std::ofstream out(filepath, std::ios::binary);
-    if (!out.is_open()) {
-        spdlog::error("Cannot open binary file for writing: {}", filepath);
-        throw std::runtime_error("Cannot open binary file for writing: " + filepath);
-    }
-    Write(out, std::string("SSQL"));
-    Write<std::uint64_t>(out, tables_.size());
-    for (const auto& kv : tables_) {
-        kv.second.Serialize(out);
-    }
-    spdlog::info("Database saved to binary dump: {}", filepath);
+void DatabaseEngine::SaveBinaryDump(const Database& db, const std::string& filepath) const {
+    db.SaveBinaryDump(filepath);
 }
 
-void DatabaseEngine::LoadBinaryDump(const std::string& filepath) {
-    std::ifstream in(filepath, std::ios::binary);
-    if (!in.is_open()) {
-        spdlog::error("Cannot open binary file for reading: {}", filepath);
-        throw std::runtime_error("Cannot open binary file for reading: " + filepath);
+void DatabaseEngine::LoadBinaryDump(Database& db, const std::string& filepath) {
+    if (!current_user_->CanWrite()) {
+        throw std::runtime_error("Access denied: READ_ONLY user cannot load binary dumps");
     }
-    std::string magic;
-    Read(in, &magic);
-    if (magic != "SSQL") {
-        throw std::runtime_error("Invalid binary database file format");
-    }
-    std::uint64_t count{};
-    Read<std::uint64_t>(in, &count);
-    tables_.clear();
-    for (std::size_t i = 0; i < count; ++i) {
-        Table t = Table::Deserialize(in);
-        tables_[NormalizeName(t.GetName())] = std::move(t);
-    }
-    spdlog::info("Database loaded from binary dump: {}", filepath);
+    db.LoadBinaryDump(filepath);
 }
 
 void DatabaseEngine::ExportTableCSV(
-    const std::string& table_name, const std::string& filepath) const {
-    if (filepath.ends_with(".csv")) {
-        GetTable(table_name).ExportToCSV(filepath);
-        spdlog::info("Exported table '{}' to CSV: {}", table_name, filepath);
-    } else {
-        GetTable(table_name).ExportToCSV(filepath + ".csv");
-        spdlog::info("Exported table '{}' to CSV: {}", table_name, filepath + ".csv");
-    }
+    const Database& db, const std::string& table_name, const std::string& filepath) const {
+    db.ExportTableCSV(table_name, filepath);
 }
 
-void DatabaseEngine::ImportTableCSV(const std::string& table_name, const std::string& filepath) {
+void DatabaseEngine::ImportTableCSV(
+    Database& db, const std::string& table_name, const std::string& filepath) {
     if (!current_user_->CanWrite()) {
-        throw std::runtime_error("Access denied: READ_ONLY user cannot import CSV");
+        throw std::runtime_error("Access denied: READ_ONLY user cannot import tables");
     }
-    std::string key = NormalizeName(table_name);
-    if (!tables_.contains(key)) {
-        tables_[key] = Table(table_name, {});
-    }
-    if (filepath.ends_with(".csv")) {
-        tables_[key].ImportFromCSV(filepath);
-        spdlog::info("Imported table '{}' from CSV: {}", table_name, filepath);
-    } else {
-        tables_[key].ImportFromCSV(filepath + ".csv");
-        spdlog::info("Imported table '{}' from CSV: {}", table_name, filepath + ".csv");
-    }
+    db.ImportTableCSV(table_name, filepath);
 }
 
-const MyList<TransactionRecord>& DatabaseEngine::GetHistory() const noexcept {
-    return history_;
+const MyList<TransactionRecord>& DatabaseEngine::GetHistory(Database& db) const noexcept {
+    return db.GetHistory();
 }
 
-void DatabaseEngine::ClearHistory() {
-    history_.Clear();
-    spdlog::info("Transaction history cleared");
+void DatabaseEngine::ClearHistory(Database& db) {
+    if (!current_user_->CanWrite()) {
+        throw std::runtime_error("Access denied: READ_ONLY user cannot clear histories");
+    }
+    db.ClearHistory();
 }
 
-bool DatabaseEngine::UndoLastOperation() {
+bool DatabaseEngine::UndoLastOperation(Database& db) {
     if (!current_user_->CanWrite()) {
         throw std::runtime_error("Access denied: READ_ONLY user cannot undo operations");
     }
-    std::size_t idx = history_.Size();
-    auto it = history_.Cend();
-    while (it != history_.Cbegin()) {
-        --it;
-        --idx;
-        if (it->is_mutating) {
-            tables_ = it->snapshot_before;
-            spdlog::info("Undid operation: {}", it->query);
-            history_.RemoveAt(idx);
-            return true;
-        }
-    }
-    return false;
+    return db.UndoLastOperation();
 }
