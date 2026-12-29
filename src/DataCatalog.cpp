@@ -46,6 +46,9 @@ void DataCatalog::DBInfo::Deserialize(std::istream& in) {
     }
 }
 
+DataCatalog::DataCatalog() : file_path_("base_DataCatalog") {
+}
+
 DataCatalog::DataCatalog(std::string file_path) : file_path_(std::move(file_path)) {
     std::ifstream in(file_path_, std::ios::binary);
     uint64_t count_users = 0ULL;
@@ -121,3 +124,20 @@ std::vector<std::shared_ptr<Database>> DataCatalog::GetDB(const std::string& use
     }
     return ans;
 }
+
+bool DataCatalog::AddUser(const std::string& username, const std::string& password) {
+    if (all_users_.contains(username)) {
+        return false;
+    }
+    all_users_[username] = password;
+    return true;
+}
+
+void DataCatalog::AddTable(const std::string& table_name, const std::string& file_path, 
+        std::unordered_map<std::string, Role> users, std::weak_ptr<Database> db) {
+            DBInfo dbi;
+            dbi.users_ = std::move(users);
+            dbi.db_ = std::move(db);
+            dbi.file_path_ = file_path;
+            all_tables_.emplace(table_name, std::move(dbi));
+        }

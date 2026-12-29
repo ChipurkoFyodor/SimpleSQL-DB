@@ -10,6 +10,7 @@
 
 class DataCatalog {
    public:
+   DataCatalog();
     explicit DataCatalog(std::string file_path);
     ~DataCatalog();
     DataCatalog(const DataCatalog&) = delete;
@@ -24,6 +25,11 @@ class DataCatalog {
     void ChangeMode(bool mode);
 
     bool Login(const std::string& username, const std::string& password) const;
+
+    bool AddUser(const std::string& username, const std::string& password);
+
+    void AddTable(const std::string& table_name, const std::string& file_path, 
+        std::unordered_map<std::string, Role> users, std::weak_ptr<Database> db);
 
     std::vector<std::shared_ptr<Database>> GetDB(const std::string& username, const std::string& table_name);
 
