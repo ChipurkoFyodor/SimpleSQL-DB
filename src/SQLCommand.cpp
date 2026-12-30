@@ -69,49 +69,49 @@ std::vector<std::string> SplitCommaOutsideQuotes(const std::string& s) {
 } // namespace
 
 // --- CreateTableCommand ---
-CreateTableCommand::CreateTableCommand(const std::string& table_name, const std::vector<Column>& columns)
-    : table_name_(table_name), columns_(columns) {}
+CreateTableCommand::CreateTableCommand(std::string table_name, const std::vector<Column>& columns)
+    : table_name_(std::move(table_name)), columns_(columns) {}
 
-std::string CreateTableCommand::Execute(Database& db) {
-    db.CreateTable(table_name_, columns_);
+std::string CreateTableCommand::Execute(Database& db, const std::string& username) {
+    db.CreateTable(table_name_, columns_, username);
     return "Table '" + table_name_ + "' created successfully.";
 }
 
 // --- DropTableCommand ---
-DropTableCommand::DropTableCommand(const std::string& table_name)
-    : table_name_(table_name) {}
+DropTableCommand::DropTableCommand(std::string table_name)
+    : table_name_(std::move(table_name)) {}
 
-std::string DropTableCommand::Execute(Database& db) {
-    db.DropTable(table_name_);
+std::string DropTableCommand::Execute(Database& db, const std::string& username) {
+    db.DropTable(table_name_, username);
     return "Table '" + table_name_ + "' dropped successfully.";
 }
 
 // --- InsertCommand ---
-InsertCommand::InsertCommand(const std::string& table_name, const std::vector<std::string>& values)
-    : table_name_(table_name), values_(values) {}
+InsertCommand::InsertCommand(std::string table_name, const std::vector<std::string>& values)
+    : table_name_(std::move(table_name)), values_(values) {}
 
-std::string InsertCommand::Execute(Database& db) {
-    Table& table = db.GetTable(table_name_);
+std::string InsertCommand::Execute(Database& db, const std::string& username) {
+    Table& table = db.GetTable(table_name_, username);
     table.InsertRow(values_);
     return "1 row inserted into '" + table_name_ + "'.";
 }
 
 // --- SelectCommand ---
-SelectCommand::SelectCommand(const std::string& table_name,
+SelectCommand::SelectCommand(std::string table_name,
                              const std::vector<std::string>& selected_columns,
                              const std::vector<AggregateSpec>& aggregates,
-                             const std::string& where_clause,
-                             const std::string& order_by_column,
+                             std::string where_clause,
+                             std::string order_by_column,
                              bool order_ascending)
-    : table_name_(table_name),
+    : table_name_(std::move(table_name)),
       selected_columns_(selected_columns),
       aggregates_(aggregates),
-      where_clause_(where_clause),
-      order_by_column_(order_by_column),
+      where_clause_(std::move(where_clause)),
+      order_by_column_(std::move(order_by_column)),
       order_ascending_(order_ascending) {}
 
-std::string SelectCommand::Execute(Database& db) {
-    const Table& table = db.GetTable(table_name_);
+std::string SelectCommand::Execute(Database& db, const std::string& username) {
+    const Table& table = db.GetTable(table_name_, username);
     std::vector<RPNToken> rpn;
     if (!where_clause_.empty()) {
         rpn = RPNEvaluator::ToRPN(RPNEvaluator::Tokenize(where_clause_));
@@ -142,7 +142,9 @@ std::string SelectCommand::Execute(Database& db) {
                 oss << header << " = " << filtered_rows.size();
             } else {
                 int col_idx = table.GetColumnIndex(agg.column);
-                if (col_idx < 0) throw std::runtime_error("Unknown column in aggregate: " + agg.column);
+                if (col_idx < 0) {
+                    throw std::runtime_error("Unknown column in aggregate: " + agg.column);
+                }
 
                 if (filtered_rows.empty()) {
                     oss << header << " = NULL";
@@ -156,18 +158,24 @@ std::string SelectCommand::Execute(Database& db) {
                 } else if (func == "MIN") {
                     std::shared_ptr<Field> min_field = filtered_rows[0].Fields()[col_idx];
                     for (const auto& r : filtered_rows) {
-                        if (r.Fields()[col_idx]->LessThan(*min_field)) min_field = r.Fields()[col_idx];
+                        if (r.Fields()[col_idx]->LessThan(*min_field)) {
+                            min_field = r.Fields()[col_idx];
+                        }
                     }
                     oss << header << " = " << min_field->ToString();
                 } else if (func == "MAX") {
                     std::shared_ptr<Field> max_field = filtered_rows[0].Fields()[col_idx];
                     for (const auto& r : filtered_rows) {
-                        if (max_field->LessThan(*r.Fields()[col_idx])) max_field = r.Fields()[col_idx];
+                        if (max_field->LessThan(*r.Fields()[col_idx])) {
+                            max_field = r.Fields()[col_idx];
+                        }
                     }
                     oss << header << " = " << max_field->ToString();
                 }
             }
-            if (i + 1 < aggregates_.size()) oss << " | ";
+            if (i + 1 < aggregates_.size()) {
+                oss << " | ";
+            }
         }
         oss << "\n";
         return oss.str();
@@ -179,13 +187,12 @@ std::string SelectCommand::Execute(Database& db) {
         if (sort_idx < 0) {
             throw std::runtime_error("Unknown column in ORDER BY: " + order_by_column_);
         }
-        std::sort(filtered_rows.begin(), filtered_rows.end(),
+        std::ranges::sort(filtered_rows,
                   [sort_idx, this](const Row& a, const Row& b) {
                       if (order_ascending_) {
                           return a.Fields()[sort_idx]->LessThan(*b.Fields()[sort_idx]);
-                      } else {
-                          return b.Fields()[sort_idx]->LessThan(*a.Fields()[sort_idx]);
                       }
+                      return b.Fields()[sort_idx]->LessThan(*a.Fields()[sort_idx]);
                   });
     }
 
@@ -200,7 +207,9 @@ std::string SelectCommand::Execute(Database& db) {
     } else {
         for (const auto& col_name : selected_columns_) {
             int idx = table.GetColumnIndex(col_name);
-            if (idx < 0) throw std::runtime_error("Unknown column in SELECT: " + col_name);
+            if (idx < 0) {
+                throw std::runtime_error("Unknown column in SELECT: " + col_name);
+            }
             col_indices.push_back(idx);
             col_headers.push_back(table.GetColumns()[idx].name);
         }
@@ -208,12 +217,12 @@ std::string SelectCommand::Execute(Database& db) {
 
     // Форматированный табличный вывод с использованием std::for_each
     std::ostringstream oss;
-    std::for_each(col_headers.begin(), col_headers.end(), [&oss](const std::string& h) {
+    std::ranges::for_each(col_headers, [&oss](const std::string& h) {
         oss << std::left << std::setw(15) << h << "| ";
     });
     oss << "\n" << std::string(col_headers.size() * 17, '-') << "\n";
 
-    std::for_each(filtered_rows.cbegin(), filtered_rows.cend(), [&](const Row& r) {
+    std::ranges::for_each(filtered_rows, [&](const Row& r) {
         for (int idx : col_indices) {
             oss << std::left << std::setw(15) << r.Fields()[idx]->ToString() << "| ";
         }
@@ -224,13 +233,13 @@ std::string SelectCommand::Execute(Database& db) {
 }
 
 // --- UpdateCommand ---
-UpdateCommand::UpdateCommand(const std::string& table_name,
+UpdateCommand::UpdateCommand(std::string table_name,
                              const std::vector<std::pair<std::string, std::string>>& assignments,
-                             const std::string& where_clause)
-    : table_name_(table_name), assignments_(assignments), where_clause_(where_clause) {}
+                             std::string where_clause)
+    : table_name_(std::move(table_name)), assignments_(assignments), where_clause_(std::move(where_clause)) {}
 
-std::string UpdateCommand::Execute(Database& db) {
-    Table& table = db.GetTable(table_name_);
+std::string UpdateCommand::Execute(Database& db, const std::string& username) {
+    Table& table = db.GetTable(table_name_, username);
     std::vector<RPNToken> rpn;
     if (!where_clause_.empty()) {
         rpn = RPNEvaluator::ToRPN(RPNEvaluator::Tokenize(where_clause_));
@@ -284,11 +293,11 @@ std::string UpdateCommand::Execute(Database& db) {
 }
 
 // --- DeleteCommand ---
-DeleteCommand::DeleteCommand(const std::string& table_name, const std::string& where_clause)
-    : table_name_(table_name), where_clause_(where_clause) {}
+DeleteCommand::DeleteCommand(std::string table_name, std::string where_clause)
+    : table_name_(std::move(table_name)), where_clause_(std::move(where_clause)) {}
 
-std::string DeleteCommand::Execute(Database& db) {
-    Table& table = db.GetTable(table_name_);
+std::string DeleteCommand::Execute(Database& db, const std::string& username) {
+    Table& table = db.GetTable(table_name_, username);
     std::vector<RPNToken> rpn;
     if (!where_clause_.empty()) {
         rpn = RPNEvaluator::ToRPN(RPNEvaluator::Tokenize(where_clause_));
@@ -341,13 +350,15 @@ std::unique_ptr<SQLCommand> SQLParser::Parse(const std::string& raw_sql) {
         std::vector<Column> columns;
         for (size_t i = 0; i < col_defs.size(); ++i) {
             std::istringstream iss(col_defs[i]);
-            std::string col_name, col_type, extra;
+            std::string col_name;
+            std::string col_type;
+            std::string extra;
             iss >> col_name >> col_type >> extra;
             if (col_name.empty() || col_type.empty()) {
                 throw std::invalid_argument("Invalid column definition: " + col_defs[i]);
             }
             bool is_unique = (ToUpper(extra) == "UNIQUE" || ToUpper(extra) == "PRIMARY");
-            columns.push_back(Column{col_name, Field::StringToType(col_type), i, is_unique});
+            columns.push_back(Column{.name=col_name, .type=Field::StringToType(col_type), .index=i, .is_unique=is_unique});
         }
         return std::make_unique<CreateTableCommand>(table_name, columns);
     }
@@ -355,7 +366,9 @@ std::unique_ptr<SQLCommand> SQLParser::Parse(const std::string& raw_sql) {
     // 2. DROP TABLE <name>
     if (upper_sql.rfind("DROP TABLE ", 0) == 0) {
         std::string table_name = Trim(sql.substr(11));
-        if (table_name.empty()) throw std::invalid_argument("Syntax error in DROP TABLE");
+        if (table_name.empty()) {
+            throw std::invalid_argument("Syntax error in DROP TABLE");
+        }
         return std::make_unique<DropTableCommand>(table_name);
     }
 
@@ -376,7 +389,9 @@ std::unique_ptr<SQLCommand> SQLParser::Parse(const std::string& raw_sql) {
         }
         std::string vals_str = sql.substr(open_paren + 1, close_paren - open_paren - 1);
         auto raw_vals = SplitCommaOutsideQuotes(vals_str);
-        for (auto& v : raw_vals) v = StripQuotes(v);
+        for (auto& v : raw_vals) {
+            v = StripQuotes(v);
+        }
         return std::make_unique<InsertCommand>(table_name, raw_vals);
     }
 
@@ -406,7 +421,9 @@ std::unique_ptr<SQLCommand> SQLParser::Parse(const std::string& raw_sql) {
                 std::istringstream iss(order_part);
                 std::string dir;
                 iss >> order_by_col >> dir;
-                if (ToUpper(dir) == "DESC") asc = false;
+                if (ToUpper(dir) == "DESC") {
+                    asc = false;
+                }
             } else {
                 where_clause = Trim(rest.substr(where_pos + 7));
             }
@@ -416,7 +433,9 @@ std::unique_ptr<SQLCommand> SQLParser::Parse(const std::string& raw_sql) {
             std::istringstream iss(order_part);
             std::string dir;
             iss >> order_by_col >> dir;
-            if (ToUpper(dir) == "DESC") asc = false;
+            if (ToUpper(dir) == "DESC") {
+                asc = false;
+            }
         } else {
             table_name = Trim(rest);
         }
@@ -457,10 +476,12 @@ std::unique_ptr<SQLCommand> SQLParser::Parse(const std::string& raw_sql) {
         std::vector<std::pair<std::string, std::string>> assignments;
         for (const auto& p : pairs) {
             auto eq = p.find('=');
-            if (eq == std::string::npos) throw std::invalid_argument("Invalid SET assignment: " + p);
+            if (eq == std::string::npos) {
+                throw std::invalid_argument("Invalid SET assignment: " + p);
+            }
             std::string col = Trim(p.substr(0, eq));
             std::string val = StripQuotes(p.substr(eq + 1));
-            assignments.push_back({col, val});
+            assignments.emplace_back(col, val);
         }
         return std::make_unique<UpdateCommand>(table_name, assignments, where_clause);
     }

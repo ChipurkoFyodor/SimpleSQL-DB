@@ -26,7 +26,7 @@ public:
      * @param db Ссылка на БД.
      * @return Текстовый результат выполнения команды.
      */
-    virtual std::string Execute(Database& db) = 0;
+    virtual std::string Execute(Database& db, const std::string& username) = 0;
 
     /**
      * @brief Показывает, требует ли команда прав на запись (модификацию).
@@ -56,8 +56,8 @@ private:
     std::vector<Column> columns_;
 
 public:
-    CreateTableCommand(const std::string& table_name, const std::vector<Column>& columns);
-    std::string Execute(Database& db) override;
+    CreateTableCommand(std::string table_name, const std::vector<Column>& columns);
+    std::string Execute(Database& db, const std::string& username) override;
 };
 
 /**
@@ -68,8 +68,8 @@ private:
     std::string table_name_;
 
 public:
-    explicit DropTableCommand(const std::string& table_name);
-    std::string Execute(Database& db) override;
+    explicit DropTableCommand(std::string table_name);
+    std::string Execute(Database& db, const std::string& username) override;
 };
 
 /**
@@ -81,8 +81,8 @@ private:
     std::vector<std::string> values_;
 
 public:
-    InsertCommand(const std::string& table_name, const std::vector<std::string>& values);
-    std::string Execute(Database& db) override;
+    InsertCommand(std::string table_name, const std::vector<std::string>& values);
+    std::string Execute(Database& db, const std::string& username) override;
     [[nodiscard]] bool IsMutating() const noexcept override { return true; }
 };
 
@@ -107,13 +107,13 @@ private:
     bool order_ascending_;
 
 public:
-    SelectCommand(const std::string& table_name,
+    SelectCommand(std::string table_name,
                   const std::vector<std::string>& selected_columns,
                   const std::vector<AggregateSpec>& aggregates,
-                  const std::string& where_clause,
-                  const std::string& order_by_column,
+                  std::string where_clause,
+                  std::string order_by_column,
                   bool order_ascending = true);
-    std::string Execute(Database& db) override;
+    std::string Execute(Database& db, const std::string& username) override;
     [[nodiscard]] bool IsMutating() const noexcept override { return false; }
 };
 
@@ -127,10 +127,10 @@ private:
     std::string where_clause_;
 
 public:
-    UpdateCommand(const std::string& table_name,
+    UpdateCommand(std::string table_name,
                   const std::vector<std::pair<std::string, std::string>>& assignments,
-                  const std::string& where_clause);
-    std::string Execute(Database& db) override;
+                  std::string where_clause);
+    std::string Execute(Database& db, const std::string& username) override;
     [[nodiscard]] bool IsMutating() const noexcept override { return true; }
 };
 
@@ -143,8 +143,8 @@ private:
     std::string where_clause_;
 
 public:
-    DeleteCommand(const std::string& table_name, const std::string& where_clause);
-    std::string Execute(Database& db) override;
+    DeleteCommand(std::string table_name, std::string where_clause);
+    std::string Execute(Database& db, const std::string& username) override;
     [[nodiscard]] bool IsMutating() const noexcept override { return true; }
 };
 
