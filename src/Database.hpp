@@ -5,6 +5,10 @@
 #include "Table.hpp"
 
 #include <string>
+#include <unordered_map>
+#include <vector>
+
+enum class Role : uint8_t {kAdmin, kReader, kNone};
 
 /**
  * @brief Запись в транзакционном журнале (истории операций).
@@ -26,6 +30,9 @@ class Database {
    private:
     std::map<std::string, Table> tables_;
     MyList<TransactionRecord> history_;
+    std::unordered_map<std::string, Role> users_;
+    bool CheckAccessToRead(const std::string& name) const;
+    bool CheckAccessToModify(const std::string& name) const;
 
    public:
     Database() = default;
@@ -36,23 +43,27 @@ class Database {
     ~Database() = default;
 
     // --- Управление таблицами ---
-    void CreateTable(const std::string& name, const std::vector<Column>& columns);
-    void DropTable(const std::string& name);
-    [[nodiscard]] Table& GetTable(const std::string& name);
-    [[nodiscard]] const Table& GetTable(const std::string& name) const;
-    [[nodiscard]] std::vector<std::string> ListTables() const;
-    [[nodiscard]] std::map<std::string, Table>& GetTables();
+    void CreateTable(const std::string& name, const std::vector<Column>& columns, const std::string& username);
+    void DropTable(const std::string& name, const std::string& username);
+    [[nodiscard]] Table& GetTable(const std::string& name, const std::string& username);
+    [[nodiscard]] const Table& GetTable(const std::string& name, const std::string& username) const;
+    [[nodiscard]] std::vector<std::string> ListTables(const std::string& username) const;
+    [[nodiscard]] std::map<std::string, Table>& GetTables(const std::string& username);
 
     // --- Импорт / Экспорт и Бинарная сериализация ---
-    void SaveBinaryDump(const std::string& filepath) const;
-    void LoadBinaryDump(const std::string& filepath);
-    void ExportTableCSV(const std::string& table_name, const std::string& filepath) const;
-    void ImportTableCSV(const std::string& table_name, const std::string& filepath);
+    void SaveBinaryDump(const std::string& filepath, const std::string& username) const;
+    void LoadBinaryDump(const std::string& filepath, const std::string& username);
+    void ExportTableCSV(const std::string& table_name, const std::string& filepath, const std::string& username) const;
+    void ImportTableCSV(const std::string& table_name, const std::string& filepath, const std::string& username);
 
     // --- Журнал операций и Undo (через MyList) ---
-    [[nodiscard]] MyList<TransactionRecord>& GetHistory() noexcept;
-    void ClearHistory();
-    bool UndoLastOperation();
+    [[nodiscard]] MyList<TransactionRecord>& GetHistory(const std::string& username);
+    void ClearHistory(const std::string& username);
+    bool UndoLastOperation(const std::string& username);
+
+    // --- Выполнение SQL и скриптов ---
+    std::string ExecuteSQL(const std::string& sql, const std::string& username);
+    std::string ExecuteScript(const std::string& filepath, const std::string& username);
 };
 
 #endif
